@@ -30,10 +30,39 @@ class ParsedDoc:
         return page
 
 
+# SEC EDGAR stamps every page "Source: 2THEMART COM INC, 10-12G, 8/26/1999",
+# often preceded by a page number like "10 │ Page". Company names can contain
+# commas ("NETGEAR, INC"), so match from "Source:" to the first date on the
+# same line rather than splitting on commas.
+_EDGAR_FOOTER = re.compile(
+    r"[ \t]*\n?[ \t]*(?:\d+\s*│\s*Page\s*)?Source:[^\n]{0,120}?\d{1,2}/\d{1,2}/\d{4}[ \t]*\n?"
+)
+_PAGE_MARK = re.compile(r"[ \t]*\d+\s*│\s*Page[ \t]*")
+
+
+def _strip_furniture(text: str) -> str:
+    """Remove page footers and page-number marks that repeat on every page.
+
+    Left in, a footer drops the company name into whichever chunk happens to
+    straddle a page break, and keyword search then prefers those chunks for
+    every question about that contract — whatever they're actually about.
+
+    A footer often lands mid-sentence, so it's replaced with a single newline:
+    the sentence on either side rejoins inside one unit instead of being split
+    in two by a paragraph break.
+    """
+    text = _EDGAR_FOOTER.sub("\n", text)
+    return _PAGE_MARK.sub(" ", text)
+
+
 def _clean(text: str) -> str:
     # collapse the ragged whitespace PDF extraction leaves behind, but keep
     # paragraph breaks, because the chunker splits on them
+    from app.config import settings
+
     text = text.replace("\r\n", "\n").replace("\xa0", " ")
+    if settings.strip_page_furniture:
+        text = _strip_furniture(text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

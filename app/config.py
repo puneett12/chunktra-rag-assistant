@@ -24,10 +24,18 @@ class Settings(BaseSettings):
     # Prefix each chunk with its document title and section before indexing,
     # so a clause still knows which contract it belongs to. Requires re-ingest.
     contextual_headers: bool = True
+    # Strip repeating page footers ("Source: COMPANY, FORM, DATE") and page-number
+    # marks before chunking. Requires re-ingest.
+    strip_page_furniture: bool = True
 
     # Retrieval
     candidates: int = 30
     top_k: int = 5
+    # Two-stage retrieval: first work out which document(s) the question is
+    # about, then search only inside them. Off until the eval says otherwise.
+    auto_scope: bool = False
+    scope_docs: int = 3      # how many documents stage 1 keeps
+    scope_pool: int = 100    # how many cheap candidates vote in stage 1 (no reranker)
 
     # Paths
     raw_dir: str = "data/raw"

@@ -118,3 +118,86 @@ def test_search_routes_doc_ids_to_both_halves(monkeypatch):
     monkeypatch.setattr(store, "bm25_search", fake_bm25)
     search_mod.search("which law governs", doc_ids=["A"])
     assert seen == {"vector": ["A"], "bm25": ["A"]}
+
+
+# ------------------------------------------------- stage 1: which document?
+def _row(doc, score, cid=None):
+    return {"chunk_id": cid or f"{doc}::{score}", "fused_score": score,
+            "meta": {"doc_id": doc}, "text": ""}
+
+
+def test_many_modest_votes_beat_one_loud_lookalike():
+    # B has the single best chunk (a lookalike clause); A matches on three chunks
+    pool = [_row("B", 0.030), _row("A", 0.016, "A1"), _row("A", 0.016, "A2"),
+            _row("A", 0.016, "A3"), _row("C", 0.012)]
+    assert search_mod.identify_docs(pool, max_docs=1) == ["A"]
+
+
+def test_identify_keeps_at_most_n_documents_in_vote_order():
+    pool = [_row("A", 0.05), _row("B", 0.04), _row("C", 0.03), _row("D", 0.02)]
+    assert search_mod.identify_docs(pool, max_docs=3) == ["A", "B", "C"]
+
+
+def test_identify_with_nothing_to_vote_on():
+    assert search_mod.identify_docs([], max_docs=3) == []
+
+
+def _wire(monkeypatch, pool_rows):
+    """Fake both stores; record what the scoped search was asked to search."""
+    seen = {"unscoped_vector_calls": 0}
+
+    def fake_vector(vector, k, allowed_tags=None):
+        seen["unscoped_vector_calls"] += 1
+        return pool_rows
+
+    def fake_scoped(vector, k, doc_ids, allowed_tags=None):
+        seen["scoped_to"] = doc_ids
+        return []
+
+    monkeypatch.setattr(search_mod, "embed_query", lambda q: [1.0, 0.0, 0.0])
+    monkeypatch.setattr(store, "vector_search", fake_vector)
+    monkeypatch.setattr(store, "vector_search_in_docs", fake_scoped)
+    monkeypatch.setattr(store, "bm25_search", lambda query, k, doc_ids=None: [])
+    return seen
+
+
+def test_auto_scope_searches_inside_the_documents_it_picked(monkeypatch):
+    pool = [{"chunk_id": c, "text": "", "meta": {"doc_id": d}}
+            for c, d in [("B::0", "B"), ("A::0", "A"), ("A::1", "A"), ("A::2", "A")]]
+    seen = _wire(monkeypatch, pool)
+    trace = {}
+    search_mod.search("governing law of A", auto_scope=True, use_rerank=False, trace=trace)
+    assert seen["scoped_to"][0] == "A"
+    assert trace["scope"] == seen["scoped_to"]
+
+
+def test_explicit_doc_ids_skip_stage_one(monkeypatch):
+    seen = _wire(monkeypatch, [])
+    search_mod.search("q", doc_ids=["Z"], auto_scope=True, use_rerank=False)
+    assert seen["unscoped_vector_calls"] == 0 and seen["scoped_to"] == ["Z"]
+
+
+def test_auto_scope_off_means_one_unscoped_search(monkeypatch):
+    seen = _wire(monkeypatch, [])
+    search_mod.search("q", auto_scope=False, use_rerank=False)
+    assert seen["unscoped_vector_calls"] == 1 and "scoped_to" not in seen
+
+
+def test_vote_tally_reports_votes_and_chunk_counts():
+    pool = [_row("B", 0.030), _row("A", 0.016, "A1"), _row("A", 0.016, "A2"),
+            _row("A", 0.016, "A3")]
+    ranking = search_mod.rank_docs(pool)
+    assert [(d, n) for d, _, n in ranking] == [("A", 3), ("B", 1)]
+    assert ranking[0][1] == pytest.approx(0.048)
+
+
+def test_trace_records_the_vote_and_never_changes_results(monkeypatch):
+    pool = [{"chunk_id": c, "text": "", "meta": {"doc_id": d}}
+            for c, d in [("A::0", "A"), ("A::1", "A"), ("B::0", "B")]]
+    _wire(monkeypatch, pool)
+    trace = {}
+    with_trace = search_mod.search("q", auto_scope=True, use_rerank=False, trace=trace)
+    without = search_mod.search("q", auto_scope=True, use_rerank=False)
+    assert with_trace == without
+    assert [d for d, _, _ in trace["ranking"]] == ["A", "B"]
+    assert {"embed_ms", "stage1_ms", "retrieve_ms"} <= set(trace)

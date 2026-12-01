@@ -12,6 +12,7 @@ eval harness is how you prove that rather than assume it.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from app.config import settings
@@ -40,6 +41,32 @@ def _fuse(vector_hits: list[dict], keyword_hits: list[dict]) -> list[dict]:
     return sorted(merged.values(), key=lambda r: r["fused_score"], reverse=True)
 
 
+def rank_docs(pool: list[dict]) -> list[tuple[str, float, int]]:
+    """Tally the stage-1 vote: (doc_id, total votes, chunks that voted), best first.
+
+    Every chunk in a wide, cheap candidate pool votes for its own document with
+    its fused score.
+
+    Summing is the point. A lookalike clause from another contract can be the
+    single best match, but it is one chunk. The contract the question names
+    matches on many chunks at once -- its title sits in every chunk's header,
+    so the company name hits all of them. Many modest votes beat one loud one.
+    """
+    votes: dict[str, float] = {}
+    chunks: dict[str, int] = {}
+    for row in pool:
+        doc = row["meta"].get("doc_id")
+        if doc:
+            votes[doc] = votes.get(doc, 0.0) + row.get("fused_score", 0.0)
+            chunks[doc] = chunks.get(doc, 0) + 1
+    return [(d, votes[d], chunks[d]) for d in sorted(votes, key=votes.get, reverse=True)]
+
+
+def identify_docs(pool: list[dict], max_docs: int) -> list[str]:
+    """Stage 1: which contract(s) is this question about? The top of the vote."""
+    return [doc for doc, _, _ in rank_docs(pool)[:max_docs]]
+
+
 def search(
     query: str,
     top_k: int | None = None,
@@ -47,24 +74,53 @@ def search(
     use_rerank: bool = True,
     allowed_tags: list[str] | None = None,
     doc_ids: list[str] | None = None,
+    auto_scope: bool | None = None,
+    trace: dict | None = None,
 ) -> list[dict[str, Any]]:
     """Hybrid search. With `doc_ids`, only those documents compete.
 
     Restricting to known documents removes the lookalike problem: a question
     about one contract's governing law no longer competes with the governing
     law clauses of every other contract for the candidate slots.
+
+    With `auto_scope` (default: settings.auto_scope) and no `doc_ids`, the
+    system works out the documents itself first (see identify_docs).
+    `trace`, if given, receives what stage 1 chose and how long each step took
+    -- for the eval and debugging. It never changes the results.
     """
     top_k = top_k or settings.top_k
     candidates = candidates or settings.candidates
+    auto_scope = settings.auto_scope if auto_scope is None else auto_scope
+    trace = {} if trace is None else trace
+    clock = time.perf_counter
+
+    def lap(name: str, since: float) -> float:
+        now = clock()
+        trace[name] = (now - since) * 1000
+        return now
+
+    t = clock()
+    vector = embed_query(query)
+    t = lap("embed_ms", t)
+
+    if doc_ids is None and auto_scope:
+        # no reranker here, so a wide pool is nearly free
+        pool = _fuse(store.vector_search(vector, settings.scope_pool, allowed_tags),
+                     store.bm25_search(query, settings.scope_pool))
+        ranking = rank_docs(pool)
+        doc_ids = [doc for doc, _, _ in ranking[:settings.scope_docs]] or None
+        trace["scope"] = doc_ids or []
+        trace["ranking"] = ranking
+        t = lap("stage1_ms", t)
 
     if doc_ids:
-        vector_hits = store.vector_search_in_docs(embed_query(query), candidates, doc_ids,
-                                                  allowed_tags)
+        vector_hits = store.vector_search_in_docs(vector, candidates, doc_ids, allowed_tags)
     else:
-        vector_hits = store.vector_search(embed_query(query), candidates, allowed_tags)
+        vector_hits = store.vector_search(vector, candidates, allowed_tags)
     keyword_hits = store.bm25_search(query, candidates, doc_ids)
 
     fused = _fuse(vector_hits, keyword_hits)[:candidates]
+    t = lap("retrieve_ms", t)
     if not fused:
         return []
 
@@ -79,6 +135,7 @@ def search(
         for row, s in zip(fused, scores):
             row["rerank_score"] = s
         fused.sort(key=lambda r: r["rerank_score"], reverse=True)
+        lap("rerank_ms", t)
 
     results = fused[:top_k]
     for r in results:
