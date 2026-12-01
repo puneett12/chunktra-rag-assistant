@@ -57,8 +57,8 @@ approval, rather than by hand.
 
 - **It is not legal advice.** It locates and quotes what a document says.
   Deciding what to do about it is a person's job.
-- **It cannot read what it cannot parse.** Scanned contracts are invisible until
-  OCR lands in Phase 3.
+- **It cannot read what it cannot parse.** Scanned, image-only contracts are not
+  OCR'd yet, so they index as empty.
 - **It does not resolve contradictions.** If three versions of a policy disagree,
   it faithfully surfaces whichever it retrieves. RAG makes conflicting documents
   visible rather than fixing them.
@@ -69,32 +69,101 @@ approval, rather than by hand.
 
 ## Results
 
-Measured on a 27-question labelled set (24 answerable, 3 deliberately
-unanswerable) over a 4-document, 29-chunk corpus. Reproduce with
-`python eval/run_eval.py --compare`.
+Every number below was measured, not estimated, and every change was kept or
+dropped on what the measurement said. Changes with no measurable effect are
+listed too.
 
-| Configuration | Recall@5 | MRR |
-|---|---|---|
-| Hybrid, no rerank | TODO | TODO |
-| Hybrid + cross-encoder rerank | TODO | TODO |
-
-**Recall@5** — did the correct passage reach the top 5? If it didn't, the model
+**Recall@5**: did the correct passage reach the top 5? If it didn't, the model
 never sees it and no prompting recovers it.
-**MRR** — how high it ranked. 1.0 means always first.
+**MRR**: how high it ranked. 1.0 means always first.
+
+### Benchmark: CUAD, 392 questions over 98 real contracts
+
+Questions are generated from [CUAD](https://zenodo.org/records/4595826)'s expert
+clause annotations (8 clause types such as Governing Law, Renewal Term and Cap
+On Liability) and searched against the whole 103-document, 7,571-chunk index.
+Reproduce with `python eval/build_cuad_questions.py`, then
+`python eval/run_eval.py --questions eval/questions_cuad.yaml`.
+
+| Change | Recall@5 | MRR | Verdict |
+|---|---|---|---|
+| Baseline: hybrid + rerank, 30 candidates | 72.7% | 0.559 | |
+| Chunk overlap starts on a whole word | 73.5% | | Kept (fixes a real bug), but within noise |
+| Strip repeating page footers | 73.5% | | Kept, no measurable effect |
+| 100 candidates to the reranker | 81.4% | 0.603 | Accurate but about 3.7× slower |
+
+The noise floor is about 5 questions (1.3%); smaller differences are not
+claimed as improvements.
+
+**Where the misses come from.** About 98% of misses found the right contract
+but the wrong passage. The cause: a question about one contract's governing law
+competes with the governing-law clauses of roughly 80 other contracts for the
+reranker's 30 slots.
+
+**Testing that theory on Governing Law (81 questions):**
+
+| Configuration | Recall@5 | Mean latency |
+|---|---|---|
+| 30 candidates, all contracts | 66.7% | 992 ms |
+| 100 candidates, all contracts | 82.7% | 3,731 ms |
+| 30 candidates, only the right contract *(oracle)* | 81.5% | 925 ms |
+
+Searching only the right contract matches the 100-candidate recall at a quarter
+of the time, so the theory holds. The oracle row is a **ceiling, not a result**:
+the evaluation told the system which contract to search.
+
+### Two-stage retrieval: working out the contract
+
+The real version has to work out the contract itself. Stage 1 runs a wide,
+cheap search and lets every chunk vote for its own contract; stage 2 searches
+only inside the top 3. On the hand-written set:
+
+| Configuration | Recall@5 | Stage 1 correct | Mean latency |
+|---|---|---|---|
+| No scoping | 100% | | 903 ms |
+| Scoping, raw vote count | 83.3% | 20 / 24 | 899 ms |
+| Scoping, vote adjusted for contract length | 100% | 24 / 24 | 840 ms |
+
+A raw vote count favours long contracts, which simply have more chunks to vote
+with; a 3-chunk amendment lost to 150-chunk contracts. Dividing each total by
+the square root of the contract's chunk count fixed all four misses. Stage 1
+itself costs about 25 ms; the reranker is about 90% of query time.
+
+Scoping is **off by default** (`AUTO_SCOPE=false`) until it is measured on the
+full CUAD set.
+
+### Hand-written set: 24 questions plus 3 unanswerable
+
+| Change | Recall@5 | MRR |
+|---|---|---|
+| Questions that don't name their document | 54.2% | 0.493 |
+| Questions that name their document | 62.5% | |
+| Contextual chunk headers (document + section prefixed before indexing) | 100% | 0.847 |
+
+Contextual headers were the largest single gain. Without them, a chunk of a
+termination clause doesn't know which contract it belongs to, so every
+contract's termination clause looks the same to the search.
+
+Run everything in one go with `make report` (about 40 minutes, results saved to
+`eval/results/`), or `bash eval/report.sh quick` for the hand-written set only.
 
 ---
 
 ## Status
 
-Phase 2 of 8 complete.
+Phase 3 of 7 nearly complete.
 
-- [x] **Phase 1** — Baseline RAG: parse, chunk, embed, retrieve, cite
-- [x] **Phase 2** — Evaluation harness and baseline accuracy numbers
-- [ ] **Phase 3** — Chunking experiments, OCR, retrieval tuning
-- [ ] **Phase 4** — Auth, roles, permission-filtered retrieval, audit log
-- [ ] **Phase 5** — Autonomous agent with approval gates
-- [ ] **Phase 6** — Error handling, caching, CI
-- [ ] **Phase 7** — Deployment, demo, write-up
+- [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
+- [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
+- [ ] **Phase 3**: Retrieval quality: CUAD benchmark, contextual headers, two-stage retrieval
+  - [x] CUAD benchmark (392 questions), contextual headers, overlap and footer fixes
+  - [x] Document-scoped search, oracle ceiling, stage-1 contract identification
+  - [ ] Stage-1 scoping measured on full CUAD before turning it on
+  - [ ] Cap On Liability ranking; default candidate count
+- [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
+- [ ] **Phase 5**: Autonomous agent with approval gates
+- [ ] **Phase 6**: Error handling, caching, CI
+- [ ] **Phase 7**: Deployment, demo, write-up
 
 ---
 
@@ -122,6 +191,7 @@ agreement?"*
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
 | `make ui` | Streamlit interface |
 | `make eval` | Measure retrieval accuracy |
+| `make report` | Run every evaluation and save the results |
 | `make test` | Unit tests |
 
 Four synthetic sample contracts ship in `data/samples/` so the project runs out
@@ -170,14 +240,19 @@ answer looks wrong, because most bad answers are bad retrieval.
 
 ## Limitations
 
-- Scanned PDFs are not OCR'd — image-only documents index as empty.
+- Scanned PDFs are not OCR'd — image-only documents index as empty. None of
+  the CUAD contracts used here need it, so OCR is deprioritised.
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
-  into 12.3 is cited as 12.2. Phase 3.
+  into 12.3 is cited as 12.2.
 - Permissions are stubbed until Phase 4.
 - Sample contracts in `data/samples/` are synthetic, written for testing.
-- The evaluation corpus is small. Numbers above are a floor, not a claim about
-  behaviour at scale.
+- Stage-1 scoping narrows each question to 3 contracts, so a question across
+  many contracts ("which contracts have no liability cap?") would be answered
+  from too few. That is a job for the Phase 5 agent, which is one reason scoping
+  is off by default.
+- The benchmark is 98 contracts. Numbers above describe that corpus, not
+  behaviour at much larger scale.
 
 ---
 
@@ -189,7 +264,7 @@ interface renders from Python via Streamlit.
 | Layer | Tool |
 |---|---|
 | API | FastAPI · Uvicorn |
-| Parsing | PyMuPDF · python-docx · BeautifulSoup · Tesseract *(Phase 3)* |
+| Parsing | PyMuPDF · python-docx · BeautifulSoup |
 | Embeddings | sentence-transformers — `bge-small-en-v1.5` |
 | Vector store | ChromaDB |
 | Keyword search | rank-bm25 |
@@ -224,7 +299,10 @@ app/
   retrieval/   embed.py, store.py, search.py   hybrid search + rerank
   generation/  llm.py, answer.py               grounded prompting
   main.py                                      FastAPI endpoints
-eval/          questions.yaml, run_eval.py
+eval/          run_eval.py                     the evaluation harness
+               questions.yaml                  hand-written set
+               build_cuad_questions.py         builds questions_cuad.yaml from CUAD
+               report.sh                       every evaluation, one command
 scripts/       ingest.py
 ui/            streamlit_app.py
 tests/
@@ -234,4 +312,7 @@ data/samples/  four synthetic contracts
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+Copyright © 2026 Puneet Tulsiani. All rights reserved.
+
+The source is public so it can be read and reviewed. No licence is granted to
+use, copy, modify or distribute it without written permission.
