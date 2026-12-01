@@ -216,6 +216,8 @@ def main() -> int:
                     help="print the first N misses: where the answer lives, what came back")
     ap.add_argument("--oracle-scope", action="store_true",
                     help="search only inside each question's known document (a ceiling, not a feature)")
+    ap.add_argument("--compare-scope", action="store_true",
+                    help="unscoped vs auto-scope (sum vote) vs auto-scope (size-normalised vote)")
     ap.add_argument("--auto-scope", action="store_true",
                     help="two-stage: the system works out the document(s) first, then searches inside them")
     args = ap.parse_args()
@@ -233,6 +235,27 @@ def main() -> int:
     if not items:
         print("No answerable questions in eval/questions.yaml")
         return 1
+
+    if args.compare_scope:
+        print(f"Comparing stage-1 scoping over {len(items)} questions "
+              f"(k={args.k}, candidates={settings.candidates}, keep {settings.scope_docs} docs)\n")
+        rows = []
+        for label, auto, vote in [("unscoped", False, "sum"),
+                                  ("auto-scope, sum vote", True, "sum"),
+                                  ("auto-scope, norm vote", True, "norm")]:
+            settings.scope_vote = vote
+            r = run(items, args.k, True, verbose=False, auto_scope=auto)
+            stage1 = f"{sum(r.scope_ok) / len(r.scope_ok):.1%}" if r.scope_ok else "-"
+            rows.append((label, r.recall, r.mrr, stage1, r.mean_ms,
+                         r.step_ms("stage1_ms"), r.step_ms("rerank_ms")))
+        print(f"\n  {'configuration':<24} {'Recall@' + str(args.k):>9} {'MRR':>6} {'stage 1':>8} "
+              f"{'mean ms':>8} {'(stage1':>8} {'rerank)':>8}")
+        print(f"  {'-' * 77}")
+        for label, recall, mrr, s1, mean_ms, s1_ms, rr_ms in rows:
+            print(f"  {label:<24} {recall:>8.1%} {mrr:>6.3f} {s1:>8} "
+                  f"{mean_ms:>8.0f} {s1_ms:>8.0f} {rr_ms:>8.0f}")
+        print()
+        return 0
 
     if args.compare:
         print(f"Comparing configurations over {len(items)} questions (k={args.k})\n")

@@ -201,3 +201,39 @@ def test_trace_records_the_vote_and_never_changes_results(monkeypatch):
     assert with_trace == without
     assert [d for d, _, _ in trace["ranking"]] == ["A", "B"]
     assert {"embed_ms", "stage1_ms", "retrieve_ms"} <= set(trace)
+
+
+# ----------------------------------------- stage 1: long contracts vs short ones
+def test_norm_vote_lets_a_short_document_beat_a_long_one():
+    # BIG: 9 weak chunks out of 144. SHORT: 2 strong chunks out of its 4.
+    pool = [_row("BIG", 0.012, f"BIG{i}") for i in range(9)] + \
+           [_row("SHORT", 0.030, "S1"), _row("SHORT", 0.025, "S2")]
+    sizes = {"BIG": 144, "SHORT": 4}
+    assert search_mod.rank_docs(pool)[0][0] == "BIG"              # sum: length wins
+    assert search_mod.rank_docs(pool, sizes)[0][0] == "SHORT"     # norm: relevance wins
+
+
+def test_norm_vote_keeps_chunk_counts_honest():
+    pool = [_row("A", 0.02, "A1"), _row("A", 0.02, "A2")]
+    (doc, votes, n), = search_mod.rank_docs(pool, {"A": 4})
+    assert (doc, n) == ("A", 2) and votes == pytest.approx(0.04 / 2)
+
+
+def test_doc_sizes_counts_chunks_per_document(monkeypatch):
+    meta = [{"meta": {"doc_id": d}} for d in ["A", "A", "A", "B"]]
+    monkeypatch.setattr(store, "_bm25_cache", {"meta": meta})
+    monkeypatch.setattr(store, "_doc_sizes", None)
+    assert store.doc_sizes() == {"A": 3, "B": 1}
+
+
+def test_scope_vote_setting_switches_the_vote(monkeypatch):
+    pool = [{"chunk_id": f"BIG::{i}", "text": "", "meta": {"doc_id": "BIG"}} for i in range(6)] + \
+           [{"chunk_id": "S::0", "text": "", "meta": {"doc_id": "S"}}]
+    _wire(monkeypatch, pool)
+    monkeypatch.setattr(store, "doc_sizes", lambda: {"BIG": 400, "S": 1})
+    monkeypatch.setattr(search_mod.settings, "scope_docs", 1)
+    for vote, winner in [("sum", "BIG"), ("norm", "S")]:
+        monkeypatch.setattr(search_mod.settings, "scope_vote", vote)
+        trace = {}
+        search_mod.search("q", auto_scope=True, use_rerank=False, trace=trace)
+        assert trace["scope"] == [winner], vote

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     auto_scope: bool = False
     scope_docs: int = 3      # how many documents stage 1 keeps
     scope_pool: int = 100    # how many cheap candidates vote in stage 1 (no reranker)
+    scope_vote: str = "sum"  # "sum": every chunk's vote counts; "norm": divided by sqrt(doc length)
 
     # Paths
     raw_dir: str = "data/raw"

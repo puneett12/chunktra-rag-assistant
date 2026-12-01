@@ -12,6 +12,7 @@ eval harness is how you prove that rather than assume it.
 
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -41,7 +42,8 @@ def _fuse(vector_hits: list[dict], keyword_hits: list[dict]) -> list[dict]:
     return sorted(merged.values(), key=lambda r: r["fused_score"], reverse=True)
 
 
-def rank_docs(pool: list[dict]) -> list[tuple[str, float, int]]:
+def rank_docs(pool: list[dict], sizes: dict[str, int] | None = None
+              ) -> list[tuple[str, float, int]]:
     """Tally the stage-1 vote: (doc_id, total votes, chunks that voted), best first.
 
     Every chunk in a wide, cheap candidate pool votes for its own document with
@@ -51,6 +53,12 @@ def rank_docs(pool: list[dict]) -> list[tuple[str, float, int]]:
     single best match, but it is one chunk. The contract the question names
     matches on many chunks at once -- its title sits in every chunk's header,
     so the company name hits all of them. Many modest votes beat one loud one.
+
+    The catch: a long contract has more chunks to vote with. With `sizes`, each
+    document's total is divided by the square root of its chunk count, so a
+    3-chunk amendment can beat a 150-chunk contract that merely shares words.
+    Square root, not plain division: a long contract that genuinely matches
+    still keeps most of its advantage.
     """
     votes: dict[str, float] = {}
     chunks: dict[str, int] = {}
@@ -59,6 +67,8 @@ def rank_docs(pool: list[dict]) -> list[tuple[str, float, int]]:
         if doc:
             votes[doc] = votes.get(doc, 0.0) + row.get("fused_score", 0.0)
             chunks[doc] = chunks.get(doc, 0) + 1
+    if sizes:
+        votes = {d: v / math.sqrt(max(sizes.get(d, 1), 1)) for d, v in votes.items()}
     return [(d, votes[d], chunks[d]) for d in sorted(votes, key=votes.get, reverse=True)]
 
 
@@ -107,7 +117,8 @@ def search(
         # no reranker here, so a wide pool is nearly free
         pool = _fuse(store.vector_search(vector, settings.scope_pool, allowed_tags),
                      store.bm25_search(query, settings.scope_pool))
-        ranking = rank_docs(pool)
+        sizes = store.doc_sizes() if settings.scope_vote == "norm" else None
+        ranking = rank_docs(pool, sizes)
         doc_ids = [doc for doc, _, _ in ranking[:settings.scope_docs]] or None
         trace["scope"] = doc_ids or []
         trace["ranking"] = ranking

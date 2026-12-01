@@ -135,17 +135,34 @@ def build_bm25(chunks: list[Chunk]) -> None:
 
 
 _bm25_cache: dict | None = None
+_doc_sizes: dict[str, int] | None = None
+
+
+def _load_bm25() -> dict | None:
+    global _bm25_cache
+    path = settings.index_path / BM25_FILE
+    if _bm25_cache is None and path.exists():
+        with open(path, "rb") as fh:
+            _bm25_cache = pickle.load(fh)
+    return _bm25_cache
+
+
+def doc_sizes() -> dict[str, int]:
+    """How many chunks each document has. Counted once, then cached."""
+    global _doc_sizes
+    if _doc_sizes is None:
+        cache = _load_bm25() or {"meta": []}
+        _doc_sizes = {}
+        for row in cache["meta"]:
+            d = row["meta"]["doc_id"]
+            _doc_sizes[d] = _doc_sizes.get(d, 0) + 1
+    return _doc_sizes
 
 
 def bm25_search(query: str, k: int, doc_ids: list[str] | None = None
                 ) -> list[dict[str, Any]]:
-    global _bm25_cache
-    path = settings.index_path / BM25_FILE
-    if not path.exists():
+    if _load_bm25() is None:
         return []
-    if _bm25_cache is None:
-        with open(path, "rb") as fh:
-            _bm25_cache = pickle.load(fh)
 
     scores = _bm25_cache["index"].get_scores(query.lower().split())
     pool = range(len(scores))
