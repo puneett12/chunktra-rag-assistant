@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from app.config import settings
+from app.ingestion.access import UNLABELLED
 from app.ingestion.parse import ParsedDoc
 
 # "12.3  Termination." / "SECTION 8." / "ARTICLE IV" -- typical contract headings.
@@ -46,8 +47,8 @@ class Chunk:
     page: int
     section: str
     source_path: str
-    # Phase 4 will populate this with real roles; every chunk carries it from day one
-    # so that adding permissions later is a filter change, not a re-index.
+    # Who may see this chunk: the document's tags from data/access.yaml
+    # (see app/ingestion/access.py). Every chunk of a document gets the same tags.
     access_tags: list[str]
 
     def indexed_text(self) -> str:
@@ -129,9 +130,16 @@ def chunk_document(
     doc: ParsedDoc,
     size: int | None = None,
     overlap: int | None = None,
+    access_tags: list[str] | None = None,
 ) -> list[Chunk]:
+    """Split `doc` into chunks that all carry `access_tags`.
+
+    Without tags the chunks are "unlabelled" (fail closed): forgetting to pass
+    labels must hide a document, never make it public.
+    """
     size = size or settings.chunk_size
     overlap = overlap or settings.chunk_overlap
+    tags = access_tags or [UNLABELLED]
 
     units = _split_units(doc.text)
     chunks: list[Chunk] = []
@@ -156,7 +164,7 @@ def chunk_document(
             page=doc.page_for_offset(start_offset),
             section=sect,
             source_path=doc.source_path,
-            access_tags=["public"],
+            access_tags=list(tags),  # own copy per chunk, never shared
         ))
 
     for unit in units:

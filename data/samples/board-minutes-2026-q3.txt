@@ -1,0 +1,54 @@
+SYNTHETIC SAMPLE DOCUMENT: the company, people, deals and figures below are fictional.
+Created to test Chunktra's access controls. Not real board minutes.
+
+MERIDIAN INDUSTRIES INC.
+MINUTES OF THE BOARD OF DIRECTORS - Q3 2026 MEETING
+
+Classification: STRICTLY CONFIDENTIAL - Board members and Company Secretary only
+Document reference: BRD-2026-Q3-M8
+Date: 17 September 2026
+Present: Chair, Chief Executive Officer, Chief Financial Officer, four non-executive
+directors. In attendance: Company Secretary.
+
+
+1. QUORUM AND PREVIOUS MINUTES
+
+1.1 The Chair confirmed a quorum was present. The minutes of the Q2 2026 meeting were
+approved without amendment.
+
+
+2. PROJECT KESTREL (PROPOSED ACQUISITION)
+
+2.1 The Chief Executive Officer presented Project Kestrel, the proposed acquisition of a
+privately held logistics software supplier referred to in these minutes as "Target K".
+
+2.2 The Board approved a non-binding offer of up to 41.5 million USD, subject to due
+diligence. Any offer above that amount requires a further Board resolution.
+
+2.3 Resolution 2026-Q3-11: the Board authorised the Chief Financial Officer to appoint
+external advisers for Project Kestrel with a fee cap of 620,000 USD.
+
+2.4 Project Kestrel must not be discussed outside the Board and the named deal team until
+a public announcement is approved.
+
+
+3. RESTRUCTURING OF THE SOUTHERN DIVISION
+
+3.1 The Board approved the consolidation of two Southern Division warehouses into a single
+site by 31 March 2027.
+
+3.2 Approximately 46 roles are expected to be affected. Consultation with employees will
+begin no earlier than 1 November 2026.
+
+
+4. FINANCIAL UPDATE
+
+4.1 The Chief Financial Officer reported revenue for the first half of 2026 at 3.2 percent
+below plan. Full-year guidance will be revised at the Q4 meeting.
+
+4.2 Resolution 2026-Q3-12: the interim dividend is suspended for the current year.
+
+
+5. NEXT MEETING
+
+5.1 The next meeting of the Board is scheduled for 10 December 2026.

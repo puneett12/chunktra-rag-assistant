@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Paths
     raw_dir: str = "data/raw"
     index_dir: str = "data/processed"
+    # Who may see which document (Phase 4). Read at ingest; changes need a re-ingest.
+    access_file: str = "data/access.yaml"
 
     edgar_user_agent: str = "example@example.com"
 
@@ -51,6 +53,10 @@ class Settings(BaseSettings):
     @property
     def index_path(self) -> Path:
         return ROOT / self.index_dir
+
+    @property
+    def access_path(self) -> Path:
+        return ROOT / self.access_file
 
 
 settings = Settings()

@@ -1,0 +1,55 @@
+SYNTHETIC SAMPLE DOCUMENT: the company, people and figures below are fictional.
+Created to test Chunktra's access controls. Not real salary data.
+
+MERIDIAN INDUSTRIES INC.
+SALARY BANDS AND COMPENSATION GUIDELINES 2026
+
+Classification: CONFIDENTIAL - People Team and Executive Committee only
+Owner: Chief People Officer
+Document reference: HR-COMP-2026-7Q4K
+Effective: 1 April 2026
+
+
+1. PURPOSE
+
+1.1 This document sets the base salary bands for all salaried roles at Meridian Industries
+for the 2026 compensation cycle. Bands are reviewed annually against market data.
+
+1.2 Individual salaries and band placement must not be disclosed outside the People Team,
+the employee concerned and their line manager.
+
+
+2. SALARY BANDS (USD, ANNUAL BASE)
+
+2.1 Band M1 (Associate): 54,000 to 68,500.
+
+2.2 Band M2 (Specialist): 66,000 to 84,000.
+
+2.3 Band M3 (Senior Specialist): 81,500 to 104,000.
+
+2.4 Band M4 (Lead): 99,000 to 127,500.
+
+2.5 Band M5 (Manager): 121,000 to 153,000.
+
+2.6 Band M6 (Director): 148,000 to 196,500. Director offers above the band midpoint
+require approval by the Chief People Officer.
+
+
+3. 2026 PAY REVIEW
+
+3.1 The overall merit budget for 2026 is 3.8 percent of base payroll.
+
+3.2 Employees rated "exceeds expectations" may receive up to 6.5 percent. No increase may
+take an employee above the maximum of their band.
+
+3.3 A one-off retention payment of 9,750 USD is approved for engineers in Bands M3 and M4
+who remain employed on 31 December 2026.
+
+
+4. NEW HIRE OFFERS
+
+4.1 Offers must sit within the band for the role. Offers above the band midpoint require
+written approval from the hiring Director and the People Team.
+
+4.2 Sign-on bonuses are capped at 12,000 USD and are repayable in full if the employee
+leaves within twelve (12) months.

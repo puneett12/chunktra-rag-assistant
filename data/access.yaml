@@ -1,0 +1,33 @@
+# Who may see which document. Read by scripts/ingest.py at ingest time.
+#
+# Each file in data/raw/ is checked against these rules from top to bottom;
+# the FIRST rule whose `match` fits the file name decides its tags.
+# Put specific rules above broad ones.
+#
+# A file that matches no rule is labelled "unlabelled", and no role is ever
+# given that tag: a forgotten rule hides a document instead of leaking it.
+# So there is deliberately no catch-all "*" rule at the bottom.
+#
+# `match` is a shell-style pattern on the file name only (not the folder),
+# case-insensitive. Always quote it: YAML treats a bare * as special.
+# Changing this file needs a re-ingest (make ingest).
+
+rules:
+  - match: "hr-*"
+    tags: [hr]
+
+  - match: "board-*"
+    tags: [board]
+
+  - match: "abc-company-*"
+    tags: [public]
+
+  - match: "halcyon-*"
+    tags: [public]
+
+  - match: "meridian-*"
+    tags: [public]
+
+  # CUAD benchmark contracts: public SEC filings.
+  - match: "*.pdf"
+    tags: [public]

@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import settings                      # noqa: E402
+from app.ingestion.access import (                   # noqa: E402
+    AccessConfigError, load_rules, labels_for)
 from app.ingestion.chunk import chunk_document       # noqa: E402
 from app.ingestion.parse import parse                # noqa: E402
 from app.retrieval import store                      # noqa: E402
@@ -31,17 +34,32 @@ def main() -> int:
         print("Try:  cp data/samples/*.txt data/raw/")
         return 1
 
-    print(f"Found {len(files)} document(s) in {raw}/\n")
+    # Load access rules before any work: a broken rules file must stop ingest,
+    # not label everything public.
+    try:
+        rules = load_rules(settings.access_path)
+    except AccessConfigError as e:
+        print(f"Cannot ingest: {e}")
+        return 1
+
+    print(f"Found {len(files)} document(s) in {raw}/")
+    print(f"Access rules: {len(rules)} from {settings.access_path}\n")
     t0 = time.time()
 
     all_chunks = []
+    docs_per_tag: Counter[str] = Counter()
     for i, path in enumerate(files, 1):
         doc = parse(path)
         if doc is None:
             continue
-        chunks = chunk_document(doc)
+        tags = labels_for(path, rules)
+        chunks = chunk_document(doc, access_tags=tags)
         all_chunks.extend(chunks)
-        print(f"  [{i}/{len(files)}] {path.name}: {len(chunks)} chunks")
+        docs_per_tag.update(tags)
+        print(f"  [{i}/{len(files)}] {path.name}: {len(chunks)} chunks [{','.join(tags)}]")
+
+    print("\nDocuments per access tag: "
+          + ", ".join(f"{t}={n}" for t, n in sorted(docs_per_tag.items())))
 
     if not all_chunks:
         print("\nNothing to index -- every file failed to parse.")
