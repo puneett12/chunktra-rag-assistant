@@ -16,8 +16,8 @@ from app.generation.answer import answer_question  # noqa: E402
 from app.generation.llm import health as llm_health  # noqa: E402
 from app.retrieval import store  # noqa: E402
 
-st.set_page_config(page_title="Clause", page_icon="📄", layout="wide")
-st.title("Clause")
+st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
+st.title("Chunktra")
 st.caption("Ask a question about your documents. Every answer cites its source.")
 
 with st.sidebar:

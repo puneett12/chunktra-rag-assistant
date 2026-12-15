@@ -11,7 +11,7 @@ from app.retrieval import store
 from app.retrieval.search import search
 
 app = FastAPI(
-    title="Clause — Enterprise RAG Document Assistant",
+    title="Chunktra — Enterprise RAG Document Assistant",
     description="Grounded question answering over your own document corpus.",
     version="0.1.0",
 )
