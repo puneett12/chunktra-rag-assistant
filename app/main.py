@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.generation.answer import answer_question
 from app.generation.llm import health as llm_health
+from app.ingestion.access import PUBLIC_TAGS
 from app.retrieval import store
 from app.retrieval.search import search
 
@@ -38,11 +39,14 @@ def health():
 @app.post("/search")
 def search_endpoint(req: SearchRequest):
     """Retrieval only -- no LLM. The first thing to check when an answer is wrong."""
-    hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank)
+    # No users yet (Phase 4.3): every API caller sees public documents only.
+    hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank,
+                  allowed_tags=PUBLIC_TAGS)
     return {"query": req.query, "results": hits}
 
 
 @app.post("/ask")
 def ask_endpoint(req: AskRequest):
     """Full pipeline: retrieve, rerank, generate a cited answer."""
-    return answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank)
+    return answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
+                           allowed_tags=PUBLIC_TAGS)

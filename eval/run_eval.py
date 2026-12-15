@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import yaml  # noqa: E402
 
 from app.config import settings  # noqa: E402
+from app.ingestion.access import PUBLIC_TAGS  # noqa: E402
 from app.retrieval.search import search  # noqa: E402
 
 QUESTIONS = Path(__file__).parent / "questions.yaml"
@@ -96,7 +97,8 @@ def run(items: list[dict], k: int, use_rerank: bool, candidates: int | None = No
     """
     # The first search loads both models, which takes seconds. Pay that cost
     # before the clock starts or it swamps every latency figure.
-    search("warm up", top_k=1, use_rerank=use_rerank, candidates=candidates)
+    search("warm up", top_k=1, use_rerank=use_rerank, candidates=candidates,
+           allowed_tags=PUBLIC_TAGS)
 
     positions: list[int | None] = []
     doc_seen: list[bool] = []
@@ -110,7 +112,10 @@ def run(items: list[dict], k: int, use_rerank: bool, candidates: int | None = No
         t0 = time.perf_counter()
         results = search(q["question"], top_k=k, use_rerank=use_rerank,
                          candidates=candidates, doc_ids=scope,
-                         auto_scope=auto_scope, trace=trace)
+                         auto_scope=auto_scope, trace=trace,
+                         # the benchmark runs as an anonymous user: every
+                         # eval document is public, so this must cost nothing
+                         allowed_tags=PUBLIC_TAGS)
         latencies.append((time.perf_counter() - t0) * 1000)
         traces.append(trace)
         if auto_scope:

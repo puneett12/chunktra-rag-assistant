@@ -24,6 +24,11 @@ import yaml
 
 UNLABELLED = "unlabelled"
 
+# What an anonymous caller may see. The API, UI and eval search with this
+# until Phase 4.3 adds real users and roles -- then each request passes the
+# signed-in user's own tags instead.
+PUBLIC_TAGS = ["public"]
+
 
 class AccessConfigError(ValueError):
     """The access rules file is missing or does not have the expected shape."""

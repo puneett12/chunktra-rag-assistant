@@ -68,8 +68,14 @@ def answer_question(
     question: str,
     top_k: int | None = None,
     use_rerank: bool = True,
-    allowed_tags: list[str] | None = None,
+    *,
+    allowed_tags: list[str],
 ) -> dict[str, Any]:
+    """Retrieve what the user may see, then answer only from that.
+
+    `allowed_tags` is required, as in search(): the LLM can only ever be shown
+    passages the user is allowed to read.
+    """
     hits = search(question, top_k=top_k, use_rerank=use_rerank, allowed_tags=allowed_tags)
 
     if not hits:

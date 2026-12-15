@@ -14,6 +14,31 @@ from app.ingestion.chunk import Chunk
 COLLECTION = "documents"
 BM25_FILE = "bm25.pkl"
 
+# ------------------------------------------------------------- permissions
+# A chunk is visible to a user who holds at least one of its access tags.
+# Every search function below requires `allowed_tags` (no default): forgetting
+# it is an error, and an empty list finds nothing. Fail closed, never open.
+#
+# Chroma cannot reliably filter on the comma-joined "access_tags" string, so
+# each chunk also gets one boolean field per tag ("tag_hr": True) and the
+# vector store filters on those INSIDE the query, before the top k is taken.
+TAG_PREFIX = "tag_"
+
+
+def _tag_fields(tags: list[str]) -> dict[str, bool]:
+    return {f"{TAG_PREFIX}{t}": True for t in tags}
+
+
+def _access_where(allowed_tags: list[str]) -> dict:
+    """Chroma filter: the chunk carries at least one of `allowed_tags`."""
+    conds = [{f"{TAG_PREFIX}{t}": True} for t in sorted(set(allowed_tags))]
+    return conds[0] if len(conds) == 1 else {"$or": conds}
+
+
+def _visible(access_tags: str, allowed: set[str]) -> bool:
+    """Same rule for the BM25 side, which keeps the comma-joined string."""
+    return bool(set(access_tags.split(",")) & allowed)
+
 
 # --------------------------------------------------------------- vector store
 def _client():
@@ -50,24 +75,27 @@ def add_chunks(chunks: list[Chunk], vectors: list[list[float]]) -> None:
             "section": c.section,
             "source_path": c.source_path,
             "access_tags": ",".join(c.access_tags),
+            **_tag_fields(c.access_tags),
         } for c in chunks],
     )
 
 
-def vector_search(vector: list[float], k: int, allowed_tags: list[str] | None = None
+def vector_search(vector: list[float], k: int, *, allowed_tags: list[str]
                   ) -> list[dict[str, Any]]:
+    """The k most similar chunks the user may see.
+
+    The permission filter runs inside the query, so the k results are taken
+    from allowed chunks only -- filtering afterwards would let restricted
+    chunks use up the k slots and starve the results.
+    """
+    if not allowed_tags:
+        return []
     col = collection()
-    # Phase 4: this is where the permission filter goes. Chroma supports
-    # metadata `where` clauses, so filtering happens in the store -- before the
-    # model ever sees a passage it should not have.
-    res = col.query(query_embeddings=[vector], n_results=k)
+    res = col.query(query_embeddings=[vector], n_results=k,
+                    where=_access_where(allowed_tags))
     out = []
     for i in range(len(res["ids"][0])):
         meta = res["metadatas"][0][i]
-        if allowed_tags is not None:
-            tags = set(str(meta.get("access_tags", "")).split(","))
-            if not tags & set(allowed_tags):
-                continue
         out.append({
             "chunk_id": res["ids"][0][i],
             "text": res["documents"][0][i],
@@ -78,8 +106,8 @@ def vector_search(vector: list[float], k: int, allowed_tags: list[str] | None = 
     return out
 
 
-def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str],
-                          allowed_tags: list[str] | None = None) -> list[dict[str, Any]]:
+def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str], *,
+                          allowed_tags: list[str]) -> list[dict[str, Any]]:
     """Exact similarity search restricted to the given documents.
 
     Brute force on purpose. A contract has at most a few hundred chunks, so
@@ -89,8 +117,12 @@ def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str],
     """
     import numpy as np
 
-    where = ({"doc_id": doc_ids[0]} if len(doc_ids) == 1
-             else {"doc_id": {"$in": list(doc_ids)}})
+    if not allowed_tags or not doc_ids:
+        return []
+    in_docs = ({"doc_id": doc_ids[0]} if len(doc_ids) == 1
+               else {"doc_id": {"$in": list(doc_ids)}})
+    # scoping must never bypass permissions: both conditions, in the query
+    where = {"$and": [in_docs, _access_where(allowed_tags)]}
     got = collection().get(where=where, include=["embeddings", "documents", "metadatas"])
     if not got["ids"]:
         return []
@@ -99,11 +131,6 @@ def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str],
     out = []
     for i in np.argsort(-sims):
         meta = got["metadatas"][i]
-        # same permission rule as vector_search: scoping must never bypass it
-        if allowed_tags is not None:
-            tags = set(str(meta.get("access_tags", "")).split(","))
-            if not tags & set(allowed_tags):
-                continue
         out.append({
             "chunk_id": got["ids"][i],
             "text": got["documents"][i],
@@ -159,16 +186,26 @@ def doc_sizes() -> dict[str, int]:
     return _doc_sizes
 
 
-def bm25_search(query: str, k: int, doc_ids: list[str] | None = None
-                ) -> list[dict[str, Any]]:
-    if _load_bm25() is None:
+def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
+                allowed_tags: list[str]) -> list[dict[str, Any]]:
+    """The k best keyword matches the user may see.
+
+    Forbidden chunks are dropped BEFORE ranking, like `doc_ids`, so they can
+    neither be returned nor take a slot. (Word rarity is still learned from
+    the whole corpus, restricted chunks included: it shifts scores slightly
+    but can never return restricted text.)
+    """
+    if not allowed_tags or _load_bm25() is None:
         return []
 
     scores = _bm25_cache["index"].get_scores(query.lower().split())
-    pool = range(len(scores))
+    meta = _bm25_cache["meta"]
+    allowed = set(allowed_tags)
+    pool = [i for i in range(len(scores))
+            if _visible(str(meta[i]["meta"].get("access_tags", "")), allowed)]
     if doc_ids:
         wanted = set(doc_ids)
-        pool = [i for i in pool if _bm25_cache["meta"][i]["meta"]["doc_id"] in wanted]
+        pool = [i for i in pool if meta[i]["meta"]["doc_id"] in wanted]
     ranked = sorted(pool, key=lambda i: scores[i], reverse=True)[:k]
     out = []
     for i in ranked:

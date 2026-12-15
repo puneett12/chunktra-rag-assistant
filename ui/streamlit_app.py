@@ -14,6 +14,7 @@ import streamlit as st  # noqa: E402
 
 from app.generation.answer import answer_question  # noqa: E402
 from app.generation.llm import health as llm_health  # noqa: E402
+from app.ingestion.access import PUBLIC_TAGS  # noqa: E402
 from app.retrieval import store  # noqa: E402
 
 st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
@@ -41,7 +42,9 @@ question = st.text_input(
 
 if question:
     with st.spinner("Retrieving and generating..."):
-        result = answer_question(question, top_k=top_k, use_rerank=use_rerank)
+        # Public documents only until Phase 4.3 adds the "acting as" picker.
+        result = answer_question(question, top_k=top_k, use_rerank=use_rerank,
+                                 allowed_tags=PUBLIC_TAGS)
 
     if result.get("error"):
         st.error(result["error"])

@@ -82,7 +82,8 @@ def search(
     top_k: int | None = None,
     candidates: int | None = None,
     use_rerank: bool = True,
-    allowed_tags: list[str] | None = None,
+    *,
+    allowed_tags: list[str],
     doc_ids: list[str] | None = None,
     auto_scope: bool | None = None,
     trace: dict | None = None,
@@ -97,7 +98,14 @@ def search(
     system works out the documents itself first (see identify_docs).
     `trace`, if given, receives what stage 1 chose and how long each step took
     -- for the eval and debugging. It never changes the results.
+
+    `allowed_tags` is required: the caller must say whose search this is.
+    Every store call below gets the same tags -- stage 1, vector, scoped
+    vector and keyword -- so no path can return, rank or vote with a chunk
+    the user may not see. An empty list finds nothing.
     """
+    if not allowed_tags:
+        return []
     top_k = top_k or settings.top_k
     candidates = candidates or settings.candidates
     auto_scope = settings.auto_scope if auto_scope is None else auto_scope
@@ -115,8 +123,9 @@ def search(
 
     if doc_ids is None and auto_scope:
         # no reranker here, so a wide pool is nearly free
-        pool = _fuse(store.vector_search(vector, settings.scope_pool, allowed_tags),
-                     store.bm25_search(query, settings.scope_pool))
+        # both halves filtered, so a forbidden document can never win the vote
+        pool = _fuse(store.vector_search(vector, settings.scope_pool, allowed_tags=allowed_tags),
+                     store.bm25_search(query, settings.scope_pool, allowed_tags=allowed_tags))
         sizes = store.doc_sizes() if settings.scope_vote == "norm" else None
         ranking = rank_docs(pool, sizes)
         doc_ids = [doc for doc, _, _ in ranking[:settings.scope_docs]] or None
@@ -125,10 +134,11 @@ def search(
         t = lap("stage1_ms", t)
 
     if doc_ids:
-        vector_hits = store.vector_search_in_docs(vector, candidates, doc_ids, allowed_tags)
+        vector_hits = store.vector_search_in_docs(vector, candidates, doc_ids,
+                                                  allowed_tags=allowed_tags)
     else:
-        vector_hits = store.vector_search(vector, candidates, allowed_tags)
-    keyword_hits = store.bm25_search(query, candidates, doc_ids)
+        vector_hits = store.vector_search(vector, candidates, allowed_tags=allowed_tags)
+    keyword_hits = store.bm25_search(query, candidates, doc_ids, allowed_tags=allowed_tags)
 
     fused = _fuse(vector_hits, keyword_hits)[:candidates]
     t = lap("retrieve_ms", t)
