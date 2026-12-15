@@ -81,7 +81,8 @@ never sees it and no prompting recovers it.
 
 Questions are generated from [CUAD](https://zenodo.org/records/4595826)'s expert
 clause annotations (8 clause types such as Governing Law, Renewal Term and Cap
-On Liability) and searched against the whole 103-document, 7,571-chunk index.
+On Liability) and searched against the whole index (105 documents and 7,606
+chunks as of Phase 4; 103 documents and 7,571 chunks for the Phase 3 rows).
 Reproduce with `python eval/build_cuad_questions.py`, then
 `python eval/run_eval.py --questions eval/questions_cuad.yaml`.
 
@@ -91,6 +92,8 @@ Reproduce with `python eval/build_cuad_questions.py`, then
 | Chunk overlap starts on a whole word | 73.5% | | Kept (fixes a real bug), but within noise |
 | Strip repeating page footers | 73.5% | | Kept, no measurable effect |
 | 100 candidates to the reranker | 81.4% | 0.603 | Accurate but about 3.7× slower |
+| Phase 4 index: +2 restricted samples, −1 stray file | 73.5% | 0.564 | No effect |
+| Permission filtering, searching as a public user | 73.5% | 0.563 | No accuracy cost; about +22 ms per query |
 
 The noise floor is about 5 questions (1.3%); smaller differences are not
 claimed as improvements.
@@ -132,6 +135,23 @@ itself costs about 25 ms; the reranker is about 90% of query time.
 Scoping is **off by default** (`AUTO_SCOPE=false`) until it is measured on the
 full CUAD set.
 
+### Permissions: proving nothing leaks
+
+Two synthetic restricted documents (HR salary bands, board minutes) sit in the
+index alongside the public contracts. Each contains a few strings that appear
+nowhere else, such as a project codename, so a leak is an exact text match
+rather than a judgement call.
+
+The leak tests build a tiny index through the real storage code and set up the
+worst case every time: the restricted chunks are the closest vectors, the best
+keyword matches and the reranker's favourites. A public user still never gets
+one back, on any path: vector, keyword, single-document or two-stage search.
+An HR user does get the HR document, and nobody gets an unlabelled one.
+
+To check that the tests can fail, each protection was removed in turn, 18 ways
+in all (filter dropped, filter applied after the top-k cut, OR swapped for AND,
+and so on). A test failed every time.
+
 ### Hand-written set: 24 questions plus 3 unanswerable
 
 | Change | Recall@5 | MRR |
@@ -151,7 +171,7 @@ Run everything in one go with `make report` (about 40 minutes, results saved to
 
 ## Status
 
-Phase 3 of 7 nearly complete.
+Phase 4 of 7 in progress.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
@@ -161,6 +181,11 @@ Phase 3 of 7 nearly complete.
   - [ ] Stage-1 scoping measured on full CUAD before turning it on
   - [ ] Cap On Liability ranking; default candidate count
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
+  - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
+  - [x] Permissions enforced in every search path, with leak tests
+  - [ ] Demo users and an "acting as" picker in the interface
+  - [ ] Leak check in the evaluation report
+  - [ ] Audit log
 - [ ] **Phase 5**: Autonomous agent with approval gates
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
@@ -194,8 +219,10 @@ agreement?"*
 | `make report` | Run every evaluation and save the results |
 | `make test` | Unit tests |
 
-Four synthetic sample contracts ship in `data/samples/` so the project runs out
-of the box. To use real documents, drop them in `data/raw/` and re-ingest. The
+Six synthetic sample documents ship in `data/samples/` so the project runs out
+of the box: four public contracts and policies, and two restricted documents
+for testing permissions. Until demo users arrive, the API and interface search
+as an anonymous user, so the restricted two never appear in answers. To use real documents, drop them in `data/raw/` and re-ingest. The
 [CUAD dataset](https://zenodo.org/records/4595826) is free and ships with expert
 clause annotations, which makes building a larger evaluation set much easier.
 
@@ -216,10 +243,16 @@ catches exact terms like clause numbers that embeddings blur. Their scores aren'
 on the same scale, so Reciprocal Rank Fusion merges by rank position rather than
 averaging. A cross-encoder then reranks the survivors.
 
-**Access tags from day one.** Every chunk carries an `access_tags` field even
-though Phase 1 sets it to `public`. Permission filtering happens at retrieval
-time — before the model sees a passage — so Phase 4 is a filter change rather
-than a full re-index.
+**Permissions enforced inside the search, not after it.** At ingest, each
+document gets tags from `data/access.yaml`: the first matching rule wins, and a
+file no rule matches is labelled `unlabelled`, which no role can see — a
+forgotten rule hides a document instead of leaking it. Every search function
+requires the user's tags, with no default, so forgetting them is an error
+rather than a leak. The filter runs inside both searches, before the top
+results are taken: filtering afterwards would let restricted chunks use up the
+slots and leave a permitted user with too few results. The model only ever sees
+passages the user may read. See `app/ingestion/access.py` and
+`app/retrieval/store.py`.
 
 The [wiki](../../wiki) covers all of this in depth.
 
@@ -245,8 +278,14 @@ answer looks wrong, because most bad answers are bad retrieval.
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
-- Permissions are stubbed until Phase 4.
-- Sample contracts in `data/samples/` are synthetic, written for testing.
+- Permissions are enforced, but there are no users yet: the API and interface
+  search as an anonymous public user until demo roles arrive. There is no
+  audit log yet.
+- Vector search uses ChromaDB's approximate index, which can occasionally miss
+  a small document on a topic nothing else shares. On 99 CUAD questions it
+  found 99.1% of what an exact search finds. Keyword search usually catches
+  what it misses, and an exact-search comparison is planned.
+- Sample documents in `data/samples/` are synthetic, written for testing.
 - Stage-1 scoping narrows each question to 3 contracts, so a question across
   many contracts ("which contracts have no liability cap?") would be answered
   from too few. That is a job for the Phase 5 agent, which is one reason scoping
@@ -295,7 +334,7 @@ Issues and suggestions welcome.
 
 ```
 app/
-  ingestion/   parse.py, chunk.py              document → chunks
+  ingestion/   parse.py, chunk.py, access.py   document → labelled chunks
   retrieval/   embed.py, store.py, search.py   hybrid search + rerank
   generation/  llm.py, answer.py               grounded prompting
   main.py                                      FastAPI endpoints
@@ -307,7 +346,8 @@ scripts/       ingest.py
 ui/            streamlit_app.py
 tests/
 docs/          architecture.svg
-data/samples/  four synthetic contracts
+data/access.yaml                               who may see which document
+data/samples/  six synthetic documents (four public, two restricted)
 ```
 
 ## Licence
