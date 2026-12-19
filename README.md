@@ -132,8 +132,22 @@ with; a 3-chunk amendment lost to 150-chunk contracts. Dividing each total by
 the square root of the contract's chunk count fixed all four misses. Stage 1
 itself costs about 25 ms; the reranker is about 90% of query time.
 
-Scoping is **off by default** (`AUTO_SCOPE=false`) until it is measured on the
-full CUAD set.
+On the full CUAD set (392 questions, 98 contracts), with the pass rule written
+down before the run:
+
+| Configuration | Recall@5 | MRR | Stage 1 correct | Mean latency |
+|---|---|---|---|---|
+| No scoping | 73.5% (288) | 0.563 | | 1,298 ms |
+| Scoping, raw vote count | 74.2% (291) | 0.574 | 98.2% | 1,521 ms |
+| Scoping, vote adjusted for contract length | 75.3% (295) | 0.581 | 99.7% (391) | 1,501 ms |
+
+The rule was: turn scoping on only if it gains more than 5 questions, stage 1
+is right at least 97% of the time, and latency stays within about 10%. Stage 1
+passed easily and accuracy passed narrowly (+7 questions against a noise floor
+of about 5), but latency rose 16%, so scoping stays **off by default**
+(`AUTO_SCOPE=false`). Stage 1 itself costs only about 65 ms; most of the rise
+was in the reranker, which does the same amount of work in both setups, so it
+may be laptop noise. That needs its own measurement before the rule is revisited.
 
 ### Permissions: proving nothing leaks
 
@@ -178,7 +192,7 @@ Phase 4 of 7 in progress.
 - [ ] **Phase 3**: Retrieval quality: CUAD benchmark, contextual headers, two-stage retrieval
   - [x] CUAD benchmark (392 questions), contextual headers, overlap and footer fixes
   - [x] Document-scoped search, oracle ceiling, stage-1 contract identification
-  - [ ] Stage-1 scoping measured on full CUAD before turning it on
+  - [x] Stage-1 scoping measured on full CUAD (+7 questions, but too slow: stays off)
   - [ ] Cap On Liability ranking; default candidate count
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
