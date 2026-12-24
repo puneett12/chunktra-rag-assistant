@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     index_dir: str = "data/processed"
     # Who may see which document (Phase 4). Read at ingest; changes need a re-ingest.
     access_file: str = "data/access.yaml"
+    # Demo users and the access tags each holds. Read when the app starts.
+    users_file: str = "data/users.yaml"
     # Everyday wording -> contract terms. Read once, at the first search.
     glossary_file: str = "data/glossary.yaml"
 
@@ -62,6 +64,10 @@ class Settings(BaseSettings):
     @property
     def access_path(self) -> Path:
         return ROOT / self.access_file
+
+    @property
+    def users_path(self) -> Path:
+        return ROOT / self.users_file
 
     @property
     def glossary_path(self) -> Path:

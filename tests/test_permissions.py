@@ -211,7 +211,7 @@ def test_answer_question_passes_the_users_tags(monkeypatch):
     assert seen["tags"] == ["hr"] and out["answer"] == answer_mod.REFUSAL
 
 
-def test_api_searches_as_public_until_users_exist(monkeypatch):
+def test_api_searches_as_public_when_nobody_is_named(monkeypatch):
     from fastapi.testclient import TestClient
 
     from app import main

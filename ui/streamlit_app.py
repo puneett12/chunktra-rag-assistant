@@ -12,16 +12,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st  # noqa: E402
 
+from app.config import settings  # noqa: E402
 from app.generation.answer import answer_question  # noqa: E402
 from app.generation.llm import health as llm_health  # noqa: E402
-from app.ingestion.access import PUBLIC_TAGS  # noqa: E402
 from app.retrieval import store  # noqa: E402
+from app.users import GUEST, load_users  # noqa: E402
 
 st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
 st.title("Chunktra")
 st.caption("Ask a question about your documents. Every answer cites its source.")
 
+users = load_users(settings.users_path)
+
 with st.sidebar:
+    user = users[st.selectbox(
+        "Acting as", list(users), index=list(users).index(GUEST),
+        format_func=lambda uid: users[uid].name,
+        help="Demo switch, not a login. Each user finds only the documents they may see.",
+    )]
+    st.caption(f"Sees: {', '.join(user.tags)}")
+    st.divider()
     st.subheader("System")
     st.json(store.stats())
     h = llm_health()
@@ -42,9 +52,8 @@ question = st.text_input(
 
 if question:
     with st.spinner("Retrieving and generating..."):
-        # Public documents only until Phase 4.3 adds the "acting as" picker.
         result = answer_question(question, top_k=top_k, use_rerank=use_rerank,
-                                 allowed_tags=PUBLIC_TAGS)
+                                 allowed_tags=list(user.tags))
 
     if result.get("error"):
         st.error(result["error"])
@@ -52,7 +61,7 @@ if question:
         st.markdown("### Answer")
         st.write(result["answer"])
         if not result.get("grounded"):
-            st.info("The system declined to answer — the corpus does not cover this.")
+            st.info("No answer found in the documents available to you.")
 
     st.markdown("### Sources")
     for s in result.get("sources", []):

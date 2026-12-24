@@ -244,7 +244,7 @@ Phase 4 of 7 in progress.
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
   - [x] Permissions enforced in every search path, with leak tests
-  - [ ] Demo users and an "acting as" picker in the interface
+  - [x] Demo users and an "acting as" picker in the interface
   - [ ] Leak check in the evaluation report
   - [ ] Audit log
 - [ ] **Phase 5**: Autonomous agent with approval gates
@@ -282,8 +282,11 @@ agreement?"*
 
 Six synthetic sample documents ship in `data/samples/` so the project runs out
 of the box: four public contracts and policies, and two restricted documents
-for testing permissions. Until demo users arrive, the API and interface search
-as an anonymous user, so the restricted two never appear in answers. To use real documents, drop them in `data/raw/` and re-ingest. The
+for testing permissions. To see permissions at work, ask *"What did the Meridian
+board decide about Project Kestrel?"* as a guest, then switch "Acting as" to
+Board member.
+
+To use real documents, drop them in `data/raw/` and re-ingest. The
 [CUAD dataset](https://zenodo.org/records/4595826) is free and ships with expert
 clause annotations, which makes building a larger evaluation set much easier.
 
@@ -327,6 +330,9 @@ curl -X POST localhost:8001/ask \
   -d '{"question": "What is the notice period for termination?"}'
 ```
 
+Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
+`hr`, `board` or `admin`). No header means guest; an unknown user gets a 401.
+
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
 
@@ -339,9 +345,9 @@ answer looks wrong, because most bad answers are bad retrieval.
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
-- Permissions are enforced, but there are no users yet: the API and interface
-  search as an anonymous public user until demo roles arrive. There is no
-  audit log yet.
+- Demo users are a switch, not a login: there are no passwords, and the API
+  believes whatever user the caller names. Real use needs real sign-in. There is
+  no audit log yet.
 - Vector search compares the question with every chunk, from a copy of the
   vectors in memory. That is about 0.5 ms for 7,606 chunks, but it grows with
   the corpus. A running API or interface must be restarted after `make ingest`.
@@ -397,7 +403,7 @@ app/
   ingestion/   parse.py, chunk.py, access.py   document → labelled chunks
   retrieval/   embed.py, store.py, search.py   hybrid search + rerank
   generation/  llm.py, answer.py               grounded prompting
-  main.py                                      FastAPI endpoints
+  main.py, users.py                            FastAPI endpoints, demo users
 eval/          run_eval.py                     the evaluation harness
                questions.yaml                  hand-written set
                build_cuad_questions.py         builds questions_cuad.yaml from CUAD
@@ -407,6 +413,7 @@ ui/            streamlit_app.py
 tests/
 docs/          architecture.svg
 data/access.yaml                               who may see which document
+data/users.yaml                                demo users and what each may see
 data/samples/  six synthetic documents (four public, two restricted)
 ```
 

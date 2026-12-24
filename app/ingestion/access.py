@@ -24,9 +24,8 @@ import yaml
 
 UNLABELLED = "unlabelled"
 
-# What an anonymous caller may see. The API, UI and eval search with this
-# until Phase 4.3 adds real users and roles -- then each request passes the
-# signed-in user's own tags instead.
+# What the evaluation searches with. The API and interface use the tags of
+# whoever is asking instead (app/users.py).
 PUBLIC_TAGS = ["public"]
 
 

@@ -1,0 +1,28 @@
+# Demo users and what each may see. Read by the API and the interface.
+#
+# This is a demo switch, NOT a login: there are no passwords, and anyone who
+# can reach the API can say they are any user. Real sign-in would replace it.
+#
+# `sees` lists access tags from data/access.yaml. A user finds a document if
+# they hold at least one of its tags. "unlabelled" can never be granted: it
+# marks files no rule matched, which stay hidden from everyone.
+#
+# `guest` is required: it is who you are when you do not say.
+# Restart the API and interface after changing this file. No re-ingest needed.
+
+users:
+  - id: guest
+    name: Guest
+    sees: [public]
+
+  - id: hr
+    name: HR manager
+    sees: [public, hr]
+
+  - id: board
+    name: Board member
+    sees: [public, board]
+
+  - id: admin
+    name: Admin
+    sees: [public, hr, board]
