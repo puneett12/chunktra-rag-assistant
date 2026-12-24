@@ -20,8 +20,8 @@ BM25_FILE = "bm25.pkl"
 # it is an error, and an empty list finds nothing. Fail closed, never open.
 #
 # Chroma cannot reliably filter on the comma-joined "access_tags" string, so
-# each chunk also gets one boolean field per tag ("tag_hr": True) and the
-# vector store filters on those INSIDE the query, before the top k is taken.
+# each chunk also gets one boolean field per tag ("tag_hr": True). Both vector
+# searches filter on those BEFORE the top k is taken.
 TAG_PREFIX = "tag_"
 
 
@@ -55,6 +55,8 @@ def collection():
 
 
 def reset_collection() -> None:
+    global _vector_cache
+    _vector_cache = None
     c = _client()
     try:
         c.delete_collection(COLLECTION)
@@ -63,6 +65,8 @@ def reset_collection() -> None:
 
 
 def add_chunks(chunks: list[Chunk], vectors: list[list[float]]) -> None:
+    global _vector_cache
+    _vector_cache = None    # the copy in memory no longer matches the index
     col = collection()
     col.add(
         ids=[c.chunk_id for c in chunks],
@@ -80,40 +84,71 @@ def add_chunks(chunks: list[Chunk], vectors: list[list[float]]) -> None:
     )
 
 
+_vector_cache: dict | None = None
+
+
+def _load_vectors() -> dict:
+    """Every chunk's vector in one matrix, read from Chroma once and kept.
+
+    This holds restricted chunks too. Only vector_search may read it, and it
+    must apply `by_tag` before ranking anything.
+    """
+    import numpy as np
+
+    global _vector_cache
+    if _vector_cache is None:
+        got = collection().get(include=["embeddings", "documents", "metadatas"])
+        metas = got["metadatas"]
+        tags = {key for m in metas for key in m if key.startswith(TAG_PREFIX)}
+        _vector_cache = {
+            "ids": got["ids"], "texts": got["documents"], "metas": metas,
+            "vectors": np.asarray(got["embeddings"], dtype=np.float32),
+            # one yes/no column per tag: may a holder of this tag see the chunk?
+            "by_tag": {key: np.array([m.get(key) is True for m in metas]) for key in tags},
+        }
+    return _vector_cache
+
+
 def vector_search(vector: list[float], k: int, *, allowed_tags: list[str]
                   ) -> list[dict[str, Any]]:
-    """The k most similar chunks the user may see.
+    """The k most similar chunks the user may see, by exact comparison.
 
-    The permission filter runs inside the query, so the k results are taken
-    from allowed chunks only -- filtering afterwards would let restricted
-    chunks use up the k slots and starve the results.
+    Chroma's own query is approximate: it walks a graph of neighbours, and on
+    some process starts it missed a small document whose chunk was the best
+    match of all. Comparing against every vector cannot miss, and at this size
+    (7,600 chunks, ~11 MB) it takes about a millisecond.
+
+    Forbidden chunks are dropped before ranking, so they can neither be
+    returned nor use up the k slots.
     """
+    import numpy as np
+
     if not allowed_tags:
         return []
-    col = collection()
-    res = col.query(query_embeddings=[vector], n_results=k,
-                    where=_access_where(allowed_tags))
-    out = []
-    for i in range(len(res["ids"][0])):
-        meta = res["metadatas"][0][i]
-        out.append({
-            "chunk_id": res["ids"][0][i],
-            "text": res["documents"][0][i],
-            "meta": meta,
-            # chroma returns cosine distance; convert to a similarity
-            "vector_score": 1.0 - float(res["distances"][0][i]),
-        })
-    return out
+    index = _load_vectors()
+    visible = np.zeros(len(index["ids"]), dtype=bool)
+    for tag in set(allowed_tags):
+        visible |= index["by_tag"].get(f"{TAG_PREFIX}{tag}", False)
+    rows = np.flatnonzero(visible)
+    if not len(rows):
+        return []
+    # vectors are normalised: dot product = cosine similarity
+    sims = index["vectors"][rows] @ np.asarray(vector, dtype=np.float32)
+    best = np.argsort(-sims, kind="stable")[:k]    # stable: ties never reorder
+    return [{
+        "chunk_id": index["ids"][rows[i]],
+        "text": index["texts"][rows[i]],
+        "meta": index["metas"][rows[i]],
+        "vector_score": float(sims[i]),
+    } for i in best]
 
 
 def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str], *,
                           allowed_tags: list[str]) -> list[dict[str, Any]]:
     """Exact similarity search restricted to the given documents.
 
-    Brute force on purpose. A contract has at most a few hundred chunks, so
-    comparing against every one is instant and exact — and it avoids the
-    approximate index, which can fail outright when a filter leaves it fewer
-    matches than requested.
+    Exact, like vector_search, but reads only these documents' chunks from
+    Chroma instead of the copy in memory.
     """
     import numpy as np
 

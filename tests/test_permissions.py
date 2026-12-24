@@ -68,6 +68,7 @@ def index(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "collection", lambda: col)
     monkeypatch.setattr(store.settings, "index_dir", str(tmp_path))
     monkeypatch.setattr(store, "_bm25_cache", None)
+    monkeypatch.setattr(store, "_vector_cache", None)
     monkeypatch.setattr(store, "_doc_sizes", None)
     chunks = _chunks()
     store.add_chunks(chunks, [unit(v) for *_, v in CORPUS])

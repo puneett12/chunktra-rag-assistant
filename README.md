@@ -175,6 +175,24 @@ of about 5), but latency rose 16%, so scoping stays **off by default**
 was in the reranker, which does the same amount of work in both setups, so it
 may be laptop noise. That needs its own measurement before the rule is revisited.
 
+### Exact vector search: the same answer every time
+
+ChromaDB's vector query is approximate: it follows links between similar chunks
+and can skip a small document entirely. For one hand-written question the right
+passage was the best match of all, yet 3 of 6 fresh starts did not find it.
+Search now compares the question with every chunk the user may see:
+
+| | Approximate | Exact |
+|---|---|---|
+| That passage found, fresh starts | 3 of 6 | 6 of 6 |
+| CUAD, any highlighted clause | 301 / 392 | 301 / 392 |
+| Query time, old and new alternating on 44 questions | 1,182 ms | 1,151 ms |
+
+The separate full CUAD runs took 1,109 ms before and 1,236 ms after, just over
+the 10% limit set beforehand. The search step had become faster (45 to 15 ms)
+and the difference was in the reranker, which had not changed. So the two were
+timed again on the same questions, taking turns, and exact search was no slower.
+
 ### Permissions: proving nothing leaks
 
 Two synthetic restricted documents (HR salary bands, board minutes) sit in the
@@ -221,6 +239,7 @@ Phase 4 of 7 in progress.
   - [x] Stage-1 scoping measured on full CUAD (+7 questions, but too slow: stays off)
   - [x] Default candidate count measured at 30, 50 and 100 (stays at 30 for latency)
   - [x] Evaluation accepts any clause the lawyers highlighted
+  - [x] Exact vector search, replacing an approximate index that lost documents
   - [ ] Cap On Liability ranking
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
@@ -323,10 +342,9 @@ answer looks wrong, because most bad answers are bad retrieval.
 - Permissions are enforced, but there are no users yet: the API and interface
   search as an anonymous public user until demo roles arrive. There is no
   audit log yet.
-- Vector search uses ChromaDB's approximate index, which can occasionally miss
-  a small document on a topic nothing else shares. On 99 CUAD questions it
-  found 99.1% of what an exact search finds. Keyword search usually catches
-  what it misses, and an exact-search comparison is planned.
+- Vector search compares the question with every chunk, from a copy of the
+  vectors in memory. That is about 0.5 ms for 7,606 chunks, but it grows with
+  the corpus. A running API or interface must be restarted after `make ingest`.
 - Sample documents in `data/samples/` are synthetic, written for testing.
 - Stage-1 scoping narrows each question to 3 contracts, so a question across
   many contracts ("which contracts have no liability cap?") would be answered

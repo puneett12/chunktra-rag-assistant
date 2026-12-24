@@ -1,10 +1,9 @@
 """Small in-memory stand-ins shared by the retrieval and permission tests.
 
 FakeCollection behaves like a chroma collection for the calls the store
-makes (add, get, query) and evaluates `where` filters for real, so tests
+makes (add, get) and evaluates `where` filters for real, so tests
 check the filters the store builds -- not a stub that accepts anything.
-It searches exactly; Chroma's approximate index is checked on the real
-index instead.
+Calling query() fails the test: vector search must stay exact.
 """
 
 import numpy as np
@@ -35,7 +34,7 @@ def matches(meta, where):
 
 
 class FakeCollection:
-    """Mimics chroma's collection.add(...), .get(...) and .query(...)."""
+    """Mimics chroma's collection.add(...) and .get(...)."""
 
     def __init__(self, rows=None):
         self.rows = list(rows or [])
@@ -58,11 +57,6 @@ class FakeCollection:
             "embeddings": [r["emb"] for r in hits],
         }
 
-    def query(self, query_embeddings, n_results, where=None):
-        q = np.asarray(query_embeddings[0], dtype=np.float32)
-        hits = sorted(self._filter(where),
-                      key=lambda r: -float(np.dot(r["emb"], q)))[:n_results]
-        one = lambda f: [[f(r) for r in hits]]  # noqa: E731
-        return {"ids": one(lambda r: r["id"]), "documents": one(lambda r: r["text"]),
-                "metadatas": one(lambda r: r["meta"]),
-                "distances": one(lambda r: 1.0 - float(np.dot(r["emb"], q)))}
+    def query(self, *args, **kwargs):
+        """Approximate in real Chroma, and it lost documents. Never use it."""
+        raise AssertionError("collection.query is approximate; use the exact search")
