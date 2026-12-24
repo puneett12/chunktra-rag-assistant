@@ -47,12 +47,18 @@ def _norm(text: str) -> str:
 
 
 def hit_position(results: list[dict], expect_doc: str | None,
-                 expect_text: str | None) -> int | None:
-    """1-indexed rank of the first correct result, or None if absent."""
-    needle = _norm(expect_text) if expect_text else None
+                 expect_text: str | None, also_accept: list[str] | None = None) -> int | None:
+    """1-indexed rank of the first correct result, or None if absent.
+
+    `also_accept` holds passages that answer the question equally well: CUAD's
+    lawyers often highlighted several clauses for one question. Any of them
+    counts, but it must still come from the right document.
+    """
+    needles = [_norm(t) for t in [expect_text, *(also_accept or [])] if t]
     for i, r in enumerate(results, start=1):
         doc_ok = (not expect_doc) or r["meta"].get("doc_id") == expect_doc
-        text_ok = (not needle) or needle in _norm(r["text"])
+        text = _norm(r["text"])
+        text_ok = (not needles) or any(n in text for n in needles)
         if doc_ok and text_ok:
             return i
     return None
@@ -68,6 +74,7 @@ class RunResult:
     latencies_ms: list = field(default_factory=list)
     scope_ok: list = field(default_factory=list)   # stage 1 kept the right document? (auto-scope only)
     traces: list = field(default_factory=list)     # per question: what stage 1 chose, time per step
+    first_only: list = field(default_factory=list)  # positions if only expect_text counted (scoring before 2026-12-24)
 
     def step_ms(self, name: str) -> float:
         """Mean time spent in one step of search, across all questions."""
@@ -106,6 +113,7 @@ def run(items: list[dict], k: int, use_rerank: bool, candidates: int | None = No
     latencies: list[float] = []
     scope_ok: list[bool] = []
     traces: list[dict] = []
+    first_only: list[int | None] = []
     for q in items:
         scope = [q["expect_doc"]] if oracle_scope and q.get("expect_doc") else None
         trace: dict = {}
@@ -121,7 +129,8 @@ def run(items: list[dict], k: int, use_rerank: bool, candidates: int | None = No
         if auto_scope:
             scope_ok.append(q.get("expect_doc") in trace.get("scope", []))
         returned.append(results)
-        pos = hit_position(results, q.get("expect_doc"), q.get("expect_text"))
+        pos = hit_position(results, q.get("expect_doc"), q.get("expect_text"), q.get("also_accept"))
+        first_only.append(hit_position(results, q.get("expect_doc"), q.get("expect_text")))
         positions.append(pos)
         doc_seen.append(any(r["meta"].get("doc_id") == q.get("expect_doc") for r in results))
         if verbose:
@@ -134,7 +143,8 @@ def run(items: list[dict], k: int, use_rerank: bool, candidates: int | None = No
     found = [p for p in positions if p]
     recall = len(found) / len(positions) if positions else 0.0
     mrr = sum(1 / p for p in found) / len(positions) if positions else 0.0
-    return RunResult(recall, mrr, positions, doc_seen, returned, latencies, scope_ok, traces)
+    return RunResult(recall, mrr, positions, doc_seen, returned, latencies, scope_ok, traces,
+                     first_only)
 
 
 def _snip(text: str, n: int = 110) -> str:
@@ -186,6 +196,8 @@ def show_misses(items: list[dict], positions: list, returned: list, limit: int,
         shown += 1
         print(f"\n  MISS {shown}  [{q.get('category', '')}]  {q['question']}")
         print(f"    looking for: \"{q['expect_text']}\"")
+        for alt in q.get("also_accept", []):
+            print(f"             or: \"{alt}\"")
         _stage1_report(q, trace)
 
         path = files.get(q.get("expect_doc", ""))
@@ -291,6 +303,11 @@ def main() -> int:
     print(f"\n{'-' * 56}")
     print(f"  Recall@{args.k}: {recall:.1%}   ({len([p for p in positions if p])}/{len(positions)})")
     print(f"  MRR       : {mrr:.3f}")
+    if any(q.get("also_accept") for q in items):
+        # same results, older stricter scoring: keeps earlier numbers comparable
+        old = [p for p in res.first_only if p]
+        print(f"  First highlight only: {len(old) / len(items):.1%}   ({len(old)}/{len(items)})   "
+              f"MRR {sum(1 / p for p in old) / len(items):.3f}")
     print(f"  Latency   : mean {res.mean_ms:.0f} ms   p50 {res.latency(50):.0f} ms   "
           f"p95 {res.latency(95):.0f} ms   (retrieval + rerank, no LLM)")
     steps = [("embed", "embed_ms"), ("stage 1", "stage1_ms"),

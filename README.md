@@ -98,8 +98,19 @@ Reproduce with `python eval/build_cuad_questions.py`, then
 The noise floor is about 5 questions (1.3%); smaller differences are not
 claimed as improvements.
 
+**A scoring correction, not an improvement.** Every CUAD score on this page
+counts only the first clause the lawyers highlighted for each question. For 91
+of the 392 questions they highlighted several, so returning another correct
+clause was marked as a miss. The evaluation now accepts any of them and prints
+both scores. The same search results, scored both ways:
+
+| Scoring | Recall@5 | MRR |
+|---|---|---|
+| First highlight only (every other CUAD score here) | 73.5% (288) | 0.563 |
+| Any highlighted clause *(baseline from now on)* | 76.8% (301) | 0.609 |
+
 **Where the misses come from.** About 98% of misses found the right contract
-but the wrong passage. The cause: a question about one contract's governing law
+but the wrong passage. One cause: a question about one contract's governing law
 competes with the governing-law clauses of roughly 80 other contracts for the
 reranker's 30 slots.
 
@@ -209,6 +220,7 @@ Phase 4 of 7 in progress.
   - [x] Document-scoped search, oracle ceiling, stage-1 contract identification
   - [x] Stage-1 scoping measured on full CUAD (+7 questions, but too slow: stays off)
   - [x] Default candidate count measured at 30, 50 and 100 (stays at 30 for latency)
+  - [x] Evaluation accepts any clause the lawyers highlighted
   - [ ] Cap On Liability ranking
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
