@@ -233,14 +233,14 @@ Phase 4 of 7 in progress.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
-- [ ] **Phase 3**: Retrieval quality: CUAD benchmark, contextual headers, two-stage retrieval
+- [x] **Phase 3**: Retrieval quality: CUAD benchmark, contextual headers, two-stage retrieval
   - [x] CUAD benchmark (392 questions), contextual headers, overlap and footer fixes
   - [x] Document-scoped search, oracle ceiling, stage-1 contract identification
   - [x] Stage-1 scoping measured on full CUAD (+7 questions, but too slow: stays off)
   - [x] Default candidate count measured at 30, 50 and 100 (stays at 30 for latency)
   - [x] Evaluation accepts any clause the lawyers highlighted
   - [x] Exact vector search, replacing an approximate index that lost documents
-  - [ ] Cap On Liability ranking
+  - [x] Cap On Liability diagnosed: everyday wording misses the contracts' terms
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
   - [x] Permissions enforced in every search path, with leak tests
