@@ -5,8 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval"))
 
+import yaml  # noqa: E402
+
 import run_eval  # noqa: E402
 from build_cuad_questions import pick_windows  # noqa: E402
+from build_everyday_questions import WORDINGS, pick_evenly  # noqa: E402
 from run_eval import hit_position  # noqa: E402
 
 FIRST = "neither party shall be liable for indirect damages"
@@ -76,3 +79,40 @@ def test_short_first_highlight_is_kept():
 
 def test_repeated_highlight_is_listed_once():
     assert pick_windows([FIRST, FIRST], FIRST) == [FIRST]
+
+
+# --- the everyday-wording set ------------------------------------------------
+
+LEGAL_TERMS = {
+    "Cap On Liability": ["limit"],
+    "Termination For Convenience": ["terminat", "convenience"],
+    "Anti-Assignment": ["assign", "transfer"],
+    "Renewal Term": ["renew", "extend", "extension", "successive"],
+    "Audit Rights": ["audit"],
+}
+
+
+def test_everyday_wordings_avoid_the_contracts_own_term():
+    assert set(WORDINGS) == set(LEGAL_TERMS)
+    for col, wordings in WORDINGS.items():
+        for w in wordings:
+            assert not [t for t in LEGAL_TERMS[col] if t in w.lower()], w
+
+
+def test_pick_evenly_spreads_over_the_whole_list():
+    assert pick_evenly(list(range(100)), 4) == [0, 25, 50, 75]
+    assert pick_evenly(list(range(23)), 20) == sorted(set(pick_evenly(list(range(23)), 20)))
+    assert pick_evenly([1, 2], 20) == [1, 2]
+
+
+def test_everyday_set_is_balanced_and_current():
+    path = Path(run_eval.__file__).parent / "questions_everyday.yaml"
+    qs = yaml.safe_load(path.read_text())["questions"]
+    for col, wordings in WORDINGS.items():
+        mine = [q for q in qs if q["category"] == col]
+        assert len(mine) == 20 and len({q["expect_doc"] for q in mine}) == 20
+        for w in wordings:
+            head = w.split("{doc}")[0]
+            tail = w.split("{doc}")[1]
+            assert sum(q["question"].startswith(head) and q["question"].endswith(tail)
+                       for q in mine) == 5, w
