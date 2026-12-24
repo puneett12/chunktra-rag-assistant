@@ -115,6 +115,21 @@ Searching only the right contract matches the 100-candidate recall at a quarter
 of the time, so the theory holds. The oracle row is a **ceiling, not a result**:
 the evaluation told the system which contract to search.
 
+**Choosing the default candidate count.** All 392 questions, three runs back to
+back on the same laptop:
+
+| Candidates | Recall@5 | MRR | Mean latency |
+|---|---|---|---|
+| 30 *(default)* | 73.5% (288) | 0.563 | 1,144 ms |
+| 50 | 76.3% (299) | 0.574 | 1,743 ms |
+| 100 | 81.6% (320) | 0.605 | 3,283 ms |
+
+The rule set beforehand was the smallest count within 5 questions of the best,
+at 1.5 seconds or less. No setting met both halves, so the default stays at 30,
+the only one inside the latency limit. That is a trade, not a free choice: 100
+candidates answers 32 more questions at 2.9× the time. Set `CANDIDATES=100` in
+`.env` to prefer accuracy.
+
 ### Two-stage retrieval: working out the contract
 
 The real version has to work out the contract itself. Stage 1 runs a wide,
@@ -193,7 +208,8 @@ Phase 4 of 7 in progress.
   - [x] CUAD benchmark (392 questions), contextual headers, overlap and footer fixes
   - [x] Document-scoped search, oracle ceiling, stage-1 contract identification
   - [x] Stage-1 scoping measured on full CUAD (+7 questions, but too slow: stays off)
-  - [ ] Cap On Liability ranking; default candidate count
+  - [x] Default candidate count measured at 30, 50 and 100 (stays at 30 for latency)
+  - [ ] Cap On Liability ranking
 - [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
   - [x] Permissions enforced in every search path, with leak tests
