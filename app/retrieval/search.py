@@ -20,6 +20,7 @@ from app.config import settings
 from app.ingestion.chunk import contextualize
 from app.retrieval import store
 from app.retrieval.embed import embed_query, rerank
+from app.retrieval.glossary import expand, load_glossary, terms_for
 
 RRF_K = 60  # standard constant; dampens the influence of any single ranker
 
@@ -99,6 +100,9 @@ def search(
     `trace`, if given, receives what stage 1 chose and how long each step took
     -- for the eval and debugging. It never changes the results.
 
+    With settings.glossary on, everyday wording gains the contract's own term
+    before any search runs (see glossary.py). Only the search sees it.
+
     `allowed_tags` is required: the caller must say whose search this is.
     Every store call below gets the same tags -- stage 1, vector, scoped
     vector and keyword -- so no path can return, rank or vote with a chunk
@@ -116,6 +120,11 @@ def search(
         now = clock()
         trace[name] = (now - since) * 1000
         return now
+
+    if settings.glossary:
+        added = terms_for(query, load_glossary(settings.glossary_path))
+        trace["added_terms"] = added
+        query = expand(query, added)
 
     t = clock()
     vector = embed_query(query)

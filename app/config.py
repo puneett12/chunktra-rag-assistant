@@ -37,12 +37,17 @@ class Settings(BaseSettings):
     scope_docs: int = 3      # how many documents stage 1 keeps
     scope_pool: int = 100    # how many cheap candidates vote in stage 1 (no reranker)
     scope_vote: str = "sum"  # "sum": every chunk's vote counts; "norm": divided by sqrt(doc length)
+    # Add contract terms to everyday wording ("capped" -> "limitation of
+    # liability") before searching. Off until the eval says otherwise.
+    glossary: bool = False
 
     # Paths
     raw_dir: str = "data/raw"
     index_dir: str = "data/processed"
     # Who may see which document (Phase 4). Read at ingest; changes need a re-ingest.
     access_file: str = "data/access.yaml"
+    # Everyday wording -> contract terms. Read once, at the first search.
+    glossary_file: str = "data/glossary.yaml"
 
     edgar_user_agent: str = "example@example.com"
 
@@ -57,6 +62,10 @@ class Settings(BaseSettings):
     @property
     def access_path(self) -> Path:
         return ROOT / self.access_file
+
+    @property
+    def glossary_path(self) -> Path:
+        return ROOT / self.glossary_file
 
 
 settings = Settings()

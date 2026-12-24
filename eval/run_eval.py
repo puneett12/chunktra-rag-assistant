@@ -293,6 +293,7 @@ def main() -> int:
     print(f"Evaluating {len(items)} questions "
           f"(k={args.k}, rerank={'off' if args.no_rerank else 'on'}, "
           f"candidates={settings.candidates}"
+          f"{', GLOSSARY on' if settings.glossary else ''}"
           f"{', ORACLE-SCOPED to the known document' if args.oracle_scope else ''}"
           f"{f', AUTO-SCOPED to top {settings.scope_docs} docs' if args.auto_scope else ''})\n")
     res = run(items, args.k, not args.no_rerank, verbose=not args.quiet,

@@ -1,0 +1,32 @@
+# Everyday wording -> the terms contracts use. Read by search when GLOSSARY=true.
+#
+# When a question contains any of an entry's `phrases`, search adds that
+# entry's `adds` to it. Nothing is removed from the question, and neither the
+# user nor the LLM sees the addition.
+#
+# `requires` (optional): at least one of these must also be in the question.
+# It keeps ambiguous words apart: a "price increase cap" is not about liability.
+#
+# Matching ignores case and works on whole words, so "cap" does not match
+# "capital" and every form of a word has to be listed. No re-ingest needed.
+#
+# Add an entry only with questions that can show whether it helps
+# (eval/build_everyday_questions.py).
+
+entries:
+  - phrases: [cap, caps, capped, maximum]
+    requires: [liability, liabilities, liable]
+    adds: [limitation of liability]
+
+  - phrases: [cancel, cancelled, cancelling, get out of, walk away, back out]
+    adds: [termination]
+
+  - phrases: [hand over, handed over, pass on, passed on, sell the contract]
+    adds: [assignment]
+
+  - phrases: [roll over, rolls over, rolled over]
+    adds: [automatic renewal, renewal term]
+
+  - phrases: [books, records]
+    requires: [check, inspect]
+    adds: [audit rights]
