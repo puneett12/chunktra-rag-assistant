@@ -25,6 +25,15 @@ def error_file(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def accounts_file(monkeypatch, tmp_path):
+    """Nor to the real accounts, nor depend on whether .env turns login on."""
+    path = tmp_path / "accounts" / "accounts.db"
+    monkeypatch.setattr(settings, "accounts_file", str(path))
+    monkeypatch.setattr(settings, "require_login", False)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def no_old_answers():
     """No test may be answered from another test's memory."""
     from app.generation import cache

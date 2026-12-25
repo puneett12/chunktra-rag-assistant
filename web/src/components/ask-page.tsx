@@ -7,6 +7,7 @@ import { QuestionBox } from "@/components/question-box";
 import { useSession } from "@/components/session";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Answer, ApiError, ask, type Source, told } from "@/lib/api";
+import { readPreferences } from "@/lib/preferences";
 import { niceTitle, parseAnswer, place } from "@/lib/text";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +53,7 @@ function Asking({ text, setText }: { text: string; setText: (t: string) => void 
       running.current = mine;
       setState({ step: "asking", question });
       try {
-        const result = await ask(question, userId, mine.signal);
+        const result = await ask(question, userId, readPreferences(), mine.signal);
         if (!mine.signal.aborted) setState({ step: "answered", question, result });
       } catch (e) {
         if (mine.signal.aborted) return;

@@ -1,9 +1,16 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { type Doc, getDocuments, getUsers, told, type User } from "@/lib/api";
+import { type Doc, getDocuments, getMe, getUsers, logOut, onWhoChanged, told, type User } from "@/lib/api";
 
 type Session = {
+  /** Must people log in? Null until the API says. If not, anyone picks a demo user. */
+  login: boolean | null;
+  google: boolean;
+  signedIn: (user: User) => void;
+  /** The same person, with a new name. */
+  updateUser: (user: User) => void;
+  signOut: () => Promise<void>;
   users: User[];
   user: User | null;
   /** What this user may see, or null until it is known. */
@@ -25,21 +32,66 @@ export function useSession() {
 
 /** Who is asking, kept while moving between pages. */
 export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const [login, setLogin] = useState<boolean | null>(null);
+  const [google, setGoogle] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<Doc[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, pick] = useState<Doc | null>(null);
 
-  useEffect(() => {
-    getUsers().then(
-      (all) => {
-        setUsers(all);
-        setUserId((all.find((u) => u.id === "guest") ?? all[0]).id);
-      },
-      (e) => setProblem(told(e)),
-    );
+  const become = useCallback((id: string | null) => {
+    // nothing one person could see may stay for the next
+    setDocuments(null);
+    pick(null);
+    setUserId(id);
   }, []);
+
+  const enter = useCallback(
+    (person: User | null) => {
+      setUsers(person ? [person] : []);
+      setProblem(null);
+      become(person?.id ?? null);
+    },
+    [become],
+  );
+
+  useEffect(() => {
+    getMe()
+      .then(async (me) => {
+        if (me.login) enter(me.user);
+        else {
+          const all = await getUsers();
+          setUsers(all);
+          setUserId((all.find((u) => u.id === "guest") ?? all[0]).id);
+        }
+        setGoogle(me.google);
+        setLogin(me.login);
+      })
+      .catch((e) => setProblem(told(e)));
+  }, [enter]);
+
+  // the login ran out, or somebody else logged in from another tab
+  useEffect(() => {
+    if (!login) return;
+    return onWhoChanged(() => {
+      getMe().then(
+        (me) => enter(me.user),
+        (e) => setProblem(told(e)),
+      );
+    });
+  }, [login, enter]);
+
+  const updateUser = useCallback((person: User) => setUsers([person]), []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await logOut();
+      enter(null);
+    } catch (e) {
+      setProblem(told(e));
+    }
+  }, [enter]);
 
   useEffect(() => {
     if (!userId) return;
@@ -57,19 +109,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const switchUser = useCallback(
     (id: string) => {
-      if (id === userId) return;
-      // nothing one person could see may stay for the next
-      setDocuments(null);
-      pick(null);
-      setUserId(id);
+      if (id !== userId) become(id);
     },
-    [userId],
+    [userId, become],
   );
 
   const user = users.find((u) => u.id === userId) ?? null;
   const value = useMemo(
-    () => ({ users, user, documents, problem, switchUser, picked, pick }),
-    [users, user, documents, problem, switchUser, picked],
+    () => ({ login, google, signedIn: enter, updateUser, signOut, users, user, documents, problem, switchUser, picked, pick }),
+    [login, google, enter, updateUser, signOut, users, user, documents, problem, switchUser, picked],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

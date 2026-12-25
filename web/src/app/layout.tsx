@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/newsreader/opsz.css";
 import "./globals.css";
+import { Gate } from "@/components/gate";
 import { Providers } from "@/components/providers";
 import { SessionProvider } from "@/components/session";
 import { SiteHeader } from "@/components/site-header";
@@ -20,7 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SessionProvider>
             <div className="flex min-h-dvh flex-col">
               <SiteHeader />
-              {children}
+              <Gate>{children}</Gate>
             </div>
           </SessionProvider>
         </Providers>

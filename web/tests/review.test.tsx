@@ -99,6 +99,7 @@ beforeEach(() => {
     const user = new Headers(init.headers).get("X-User");
     const path = url.replace("/api", "");
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (path === "/auth/me") return json({ login: false, google: false, user: null });
     if (path === "/users")
       return json({ users: [{ id: "board", name: "Board member", sees: ["public", "board"] }, { id: "guest", name: "Guest", sees: ["public"] }] });
     if (path === "/documents") await hold;

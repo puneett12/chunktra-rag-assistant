@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app.config import settings
@@ -50,3 +50,30 @@ def record_answer(user_id: str, question: str, result: dict) -> None:
     record(user_id, "ask", question,
            [s["source_path"] for s in result.get("sources", [])],
            answered=bool(result.get("grounded")))
+
+
+def usage(user_id: str, days: int = 30, today: date | None = None) -> list[dict]:
+    """This user's questions and reviews for each day, oldest first, today last.
+
+    Counted from the log, so days before the log began, or lines somebody
+    removed, count as nothing. Days are in this computer's time zone.
+    """
+    today = today or date.today()
+    counts = {today - timedelta(days=n): {"questions": 0, "reviews": 0}
+              for n in reversed(range(days))}
+    kinds = {"ask": "questions", "review start": "reviews"}
+    try:
+        with settings.audit_path.open(encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    e = json.loads(line)
+                    if e["user"] != user_id or e["action"] not in kinds:
+                        continue
+                    day = datetime.fromisoformat(e["time"]).astimezone().date()
+                except (ValueError, KeyError, TypeError):
+                    continue        # a damaged line must not hide the rest
+                if day in counts:
+                    counts[day][kinds[e["action"]]] += 1
+    except FileNotFoundError:
+        pass
+    return [{"day": day.isoformat(), **c} for day, c in counts.items()]

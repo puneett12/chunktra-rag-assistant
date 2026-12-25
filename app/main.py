@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import audit, errors
+from app import accounts, audit, auth, errors
 from app import health as app_health
 from app.agent import review
 from app.config import settings
@@ -22,18 +22,24 @@ app = FastAPI(
     title="Chunktra — Enterprise RAG Document Assistant",
     description="Grounded question answering over your own document corpus.",
     version="0.1.0",
+    dependencies=[Depends(auth.same_site)],
 )
 
 
 # Read at start-up, so a broken users file stops the API instead of a request.
 USERS = load_users(settings.users_path)
+app.include_router(auth.router(USERS))
+app.add_exception_handler(accounts.AccountError, auth.account_error)
 
 
-def current_user(x_user: Annotated[str | None, Header()] = None) -> User:
-    """Who is asking, from the X-User header. No header means guest.
+def current_user(x_user: Annotated[str | None, Header()] = None, ticket: auth.Ticket = None) -> User:
+    """Who is asking.
 
-    A demo switch, not a login: the header is believed as it is.
+    With login on, the session cookie decides (see auth.logged_in).
+    With login off, the X-User header is a demo switch, believed as it is. None means guest.
     """
+    if settings.require_login:
+        return auth.as_user(auth.logged_in(ticket, x_user), USERS)
     try:
         return find_user(USERS, x_user)
     except UnknownUser:
@@ -75,6 +81,8 @@ def health():
 @app.get("/users")
 def list_users():
     """The demo users to choose from, and which access tags each one holds."""
+    if settings.require_login:
+        return {"users": []}
     return {"users": [{"id": u.id, "name": u.name, "sees": list(u.tags)} for u in USERS.values()]}
 
 
@@ -83,6 +91,12 @@ def list_documents(user: CurrentUser):
     """The documents this user may see. Others are left out without a hint."""
     visible = store.visible_documents(allowed_tags=list(user.tags))
     return {"documents": [{"id": i, "title": title} for i, title in visible.items()]}
+
+
+@app.get("/usage")
+def my_usage(user: CurrentUser):
+    """Your own questions and reviews, by day, for the last 30 days."""
+    return {"days": audit.usage(user.id)}
 
 
 @app.post("/search")

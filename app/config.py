@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +56,15 @@ class Settings(BaseSettings):
     # Everyday wording -> contract terms. Read once, at the first search.
     glossary_file: str = "data/glossary.yaml"
 
+    # Login. Off: anyone can pick a demo user. On: people sign up and log in on
+    # the website, and the demo users in users_file become the roles accounts have.
+    require_login: bool = False
+    site_url: str = "http://localhost:3000"      # where the website is opened
+    accounts_file: str = "data/accounts/accounts.db"
+    # "Continue with Google" appears when both are set. See README, "Login"
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+
     edgar_user_agent: str = "example@example.com"
 
     @property
@@ -72,6 +82,14 @@ class Settings(BaseSettings):
     @property
     def users_path(self) -> Path:
         return ROOT / self.users_file
+
+    @property
+    def accounts_path(self) -> Path:
+        return ROOT / self.accounts_file
+
+    @property
+    def site_origin(self) -> str:
+        return self.site_url.rstrip("/")
 
     @property
     def audit_path(self) -> Path:

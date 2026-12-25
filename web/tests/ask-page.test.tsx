@@ -31,6 +31,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const user = new Headers(init.headers).get("X-User");
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (url === "/api/auth/me") return json({ login: false, google: false, user: null });
     if (url === "/api/users") return json({ users: USERS });
     if (url === "/api/documents") return json({ documents: Array.from({ length: user === "hr" ? 3 : 2 }, (_, i) => ({ id: `d${i}`, title: `d ${i}` })) });
     asked.push({ user, question: JSON.parse(String(init.body)).question, signal: init.signal! });

@@ -311,6 +311,8 @@ Phases 1 to 6 of 7 complete.
 - [ ] **Phase 7**: Website, demo, write-up
   - [x] Website: ask a question, with the exact clause beside the answer
   - [x] Website: renewal review and documents
+  - [x] Website: log in and sign up, with optional Google sign-in
+  - [x] Website: settings (Plans and Billing are samples)
   - [ ] Public demo
   - [ ] Write-up
 
@@ -340,6 +342,8 @@ agreement?"*
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
 | `make web` | The website at `localhost:3000` (needs Node.js 22+, and `make api` running) |
 | `make ui` | Streamlit interface |
+| `make access EMAIL=<email> ROLE=<role>` | With login on: give an account `guest`, `hr`, `board` or `admin` access |
+| `make accounts` | List the accounts and their access |
 | `make eval` | Measure retrieval accuracy |
 | `make review DOC=<document id>` | Review a contract for renewal, then approve or reject the drafts (add `AS=board` to act as another user) |
 | `make agent-eval` | Test the renewal agent on 10 contracts (about half an hour) |
@@ -352,6 +356,44 @@ of the box: four public contracts and policies, and two restricted documents
 for testing permissions. To see permissions at work, ask *"What did the Meridian
 board decide about Project Kestrel?"* as a guest, then switch "Acting as" to
 Board member.
+
+### Login
+
+Off by default, so anyone who opens the app picks a demo user. To have people
+sign up and log in on the website, set `REQUIRE_LOGIN=true` in `.env` and
+restart `make api`. "Acting as" then disappears, and the Streamlit page, which
+has no login, turns itself off.
+
+New accounts see public documents only. Sign up, then give yourself more:
+
+```bash
+make access EMAIL=you@example.com ROLE=admin
+```
+
+It works from the next click. The `X-User` header is no longer believed: the
+server decides who is asking from a session cookie that scripts cannot read.
+Accounts are kept in `data/accounts/`, ignored by git, with hashed passwords.
+
+After that, an admin can do it on the website, under **Settings > People**: change
+somebody's access, or reset a forgotten password. The API checks that the caller
+is an admin every time, writes the change in the audit log first, and refuses to
+let admins change themselves, so one always remains.
+
+Settings also has your name and password, how you like to search, and your own
+questions and reviews per day. **Plans and Billing are samples**: Chunktra has no
+paid plans and takes no payments.
+
+**Continue with Google** appears once it is set up, which is free:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients),
+   create an OAuth client of the type "Web application".
+2. Add this authorized redirect URI:
+   `http://localhost:3000/api/auth/google/callback`
+3. Put the client's id and secret in `.env` as `GOOGLE_CLIENT_ID` and
+   `GOOGLE_CLIENT_SECRET`, and restart `make api`.
+
+Open the website at the address in `SITE_URL` (`http://localhost:3000`): changes
+sent from any other address are refused.
 
 ### With Docker instead
 
@@ -423,7 +465,7 @@ curl -X POST localhost:8001/ask \
 ```
 
 Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
-`hr`, `board` or `admin`). No header means guest; an unknown user gets a 401.
+`hr`, `board` or `admin`), while login is off. No header means guest; an unknown user gets a 401.
 
 `GET /users` lists the demo users, and `GET /documents` what the current one may
 see.
@@ -457,8 +499,11 @@ unexpected error is a 500 with a reference number. Its details go to
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
-- Demo users are a switch, not a login: there are no passwords, and the API
-  believes whatever user the caller names. Real use needs real sign-in.
+- With login off (the default), demo users are a switch: the API believes
+  whatever user the caller names. Turn login on before anyone else can reach it.
+- Email addresses are not verified, because that needs an email service. Check
+  who somebody is before giving them more access. For the same reason there is
+  no "forgot password" yet.
 - The audit log (`data/audit/audit.jsonl`, ignored by git) records document
   names, never passages or answers. Questions can still be sensitive, it is a
   plain file that its owner can edit, and it grows until someone rotates it.

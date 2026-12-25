@@ -22,6 +22,10 @@ from ui.guard import guard  # noqa: E402
 st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
 st.title("Chunktra")
 
+if settings.require_login:      # this page has no login, only the demo picker
+    st.info(f"Login is on. Use the website instead: {settings.site_origin}")
+    st.stop()
+
 users = load_users(settings.users_path)
 
 with st.sidebar:

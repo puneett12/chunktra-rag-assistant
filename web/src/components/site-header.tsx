@@ -1,12 +1,13 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
+import { Moon, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useSession } from "@/components/session";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
 const PAGES = [
   { href: "/", label: "Ask" },
   { href: "/review", label: "Renewal review" },
@@ -14,27 +15,39 @@ const PAGES = [
 ];
 
 export function SiteHeader() {
-  const { users, user, switchUser, pick } = useSession();
+  const { login, signOut, users, user, switchUser, pick } = useSession();
   const path = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   return (
     <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-10 gap-y-3 px-6 py-5">
       <span className="font-heading text-2xl tracking-tight">Chunktra</span>
-      <nav aria-label="Pages" className="order-last flex w-full gap-6 text-[0.95rem] sm:order-none sm:w-auto sm:flex-1">
-        {PAGES.map(({ href, label }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={path === href ? "page" : undefined}
-            onClick={() => pick(null)}
-            className="py-1 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:underline aria-[current=page]:text-foreground aria-[current=page]:underline aria-[current=page]:decoration-primary aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8"
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      {!(login && !user) && (
+        <nav aria-label="Pages" className="order-last flex w-full gap-6 text-[0.95rem] sm:order-none sm:w-auto sm:flex-1">
+          {PAGES.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? "page" : undefined}
+              onClick={() => pick(null)}
+              className="py-1 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:underline aria-[current=page]:text-foreground aria-[current=page]:underline aria-[current=page]:decoration-primary aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="flex items-center gap-2">
-        {user && (
+        {login && user && (
+          <>
+            <span className="hidden max-w-40 truncate px-2 text-sm sm:block" title={user.email}>
+              {user.name}
+            </span>
+            <Button variant="outline" className="h-9 rounded-full bg-card px-4" onClick={signOut}>
+              Log out
+            </Button>
+          </>
+        )}
+        {!login && user && (
           <Select
             value={user.id}
             onValueChange={(id) => id && switchUser(id)}
@@ -55,6 +68,17 @@ export function SiteHeader() {
               ))}
             </SelectContent>
           </Select>
+        )}
+        {user && (
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            aria-current={path === "/settings" ? "page" : undefined}
+            onClick={() => pick(null)}
+            className={buttonVariants({ variant: "ghost", size: "icon", className: "size-9 rounded-full aria-[current=page]:bg-muted" })}
+          >
+            <Settings />
+          </Link>
         )}
         <Button
           variant="ghost"
