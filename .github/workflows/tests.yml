@@ -1,0 +1,43 @@
+# Runs the test suite on a clean machine for every push and pull request.
+#
+# The tests need no index, models, contracts or LLM: they use small fakes. The
+# evaluations do need them, so they run by hand (make report, make agent-eval).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# read the code, nothing else
+permissions:
+  contents: read
+
+# a newer push makes the older run pointless
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]    # the oldest the README promises, and the one used to build it
+    env:
+      HF_HUB_OFFLINE: "1"           # a test that tries to fetch a model fails, not waits
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      # the CPU build of torch: the default one for Linux brings gigabytes of GPU libraries
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q

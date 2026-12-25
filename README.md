@@ -1,5 +1,7 @@
 # Chunktra — Enterprise RAG Document Assistant
 
+[![tests](https://github.com/puneett12/chunktra-rag-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/puneett12/chunktra-rag-assistant/actions/workflows/tests.yml)
+
 Ask a question about your own documents. Get an answer with the exact clause
 quoted and a pointer to the page it came from — or an honest "the documents
 don't cover this."
@@ -301,7 +303,11 @@ Phases 1 to 5 of 7 complete.
   - [x] The renewal review agent, stopping for approval
   - [x] Interface page and API access (`/reviews`)
   - [x] Evaluation: on 8 unseen contracts, 80% of facts correct and 3.6% wrong
-- [ ] **Phase 6**: Error handling, caching, CI
+- [ ] **Phase 6**: Hardening
+  - [x] Tests run on GitHub for every push, on Python 3.11 and 3.13
+  - [ ] Error handling: clear messages and a health check
+  - [ ] Caching of repeated questions
+  - [ ] Docker
 - [ ] **Phase 7**: Deployment, demo, write-up
 
 ---
@@ -442,6 +448,7 @@ interface renders from Python via Streamlit.
 | Users, access rules, audit log | YAML and JSON Lines files, no database |
 | Interface | Streamlit |
 | Testing | pytest · custom evaluation harness |
+| CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker *(Phase 6)* |
 
 Every tool is free and open source; all three models run locally. Total project
