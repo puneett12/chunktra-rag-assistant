@@ -92,6 +92,20 @@ Log in with an email address or, once set up, with Google. Without login, an
 asked as a guest and as a board member. It works in light and dark mode and on a
 phone.
 
+**An answer beside its clause.** The sentence closest to the answer is marked, so
+it can be checked at a glance.
+
+![An answer about the notice period in the ABC Company sample, with the clause it came from beside it and the closest sentence highlighted](docs/answer.png)
+
+**A finished renewal review.** Problems come first, each with the policy section
+it breaks. The 4% price limit is selected here: it comes from a separate
+amendment, and the backup checklist found it, not the agent. The drafts to
+approve, edit or reject are further down the page.
+
+![A renewal review of the ABC Company sample: a missed notice deadline, a price rise above policy, and seven facts with the quote behind one of them](docs/renewal-review.png)
+
+Both show real runs on the synthetic sample contracts, with a made-up user.
+
 ---
 
 ## Results
@@ -327,7 +341,7 @@ Run everything in one go with `make report` (about 40 minutes, results saved to
 
 ## Status
 
-Phases 1 to 6 of 7 complete.
+All 7 phases complete.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
@@ -355,13 +369,13 @@ Phases 1 to 6 of 7 complete.
   - [x] Error handling: clear messages and a health check
   - [x] Caching of repeated questions, kept apart by permissions
   - [x] Docker: the page and the API with one command
-- [ ] **Phase 7**: Website, write-up
+- [x] **Phase 7**: Website, write-up
   - [x] Website: ask a question, with the exact clause beside the answer
   - [x] Website: renewal review and documents
   - [x] Website: log in and sign up, with optional Google sign-in
   - [x] Website: settings (Plans and Billing are samples)
   - [x] Website: admins upload documents and choose who can see them
-  - [ ] Write-up
+  - [x] Write-up
 
 ---
 
@@ -695,7 +709,7 @@ web/           src/app, src/components, src/lib    the website; asks the API for
                tests/
 ui/            streamlit_app.py, review_page.py    the simpler page
 tests/                                             Python tests
-docs/          architecture.svg, ask-page.png
+docs/          architecture.svg and the screenshots
 .github/       workflows/tests.yml                 tests on every push
 Dockerfile, docker-compose.yml                     the Streamlit page and API in containers
 data/access.yaml                                   who may see which document
