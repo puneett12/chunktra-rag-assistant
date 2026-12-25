@@ -94,3 +94,55 @@
     @apply font-sans;
   }
 }
+
+/* The logo keeps its own colours, slightly different from the site's green. */
+.logo {
+  --bridge: #30624c;
+  --bridge-active: #467a58;
+  color: #121511;
+  outline: none;
+}
+.dark .logo {
+  --bridge: #a7c7ab;
+  --bridge-active: #b8dca8;
+  color: #f5f2e8;
+}
+.logo:focus-visible {
+  outline: 2px solid var(--bridge);
+  outline-offset: 5px;
+}
+.logo-bridge {
+  fill: var(--bridge);
+  transition: fill 0.32s ease;
+}
+.logo:is(:hover, :focus-visible) .logo-bridge {
+  fill: var(--bridge-active);
+}
+.logo-trace {
+  opacity: 0;
+  stroke-dasharray: 12 60;
+  stroke-dashoffset: 12;
+  animation: logo-trace 0.95s ease-in-out;
+}
+@keyframes logo-trace {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 12;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -59;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-trace {
+    animation: none;
+  }
+  .logo-bridge {
+    transition: none;
+  }
+}

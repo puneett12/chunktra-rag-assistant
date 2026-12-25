@@ -177,3 +177,12 @@ it("leaves the demo as it was when login is off", async () => {
   await waitFor(() => expect(nav.path).toBe("/"));
   expect(screen.queryByText("Log out")).toBeNull();
 });
+
+it.each(["/login", "/signup"])("shows one logo on %s, above the form", async (path) => {
+  open(path);
+  const title = await screen.findByRole("heading", { level: 1 });
+  const logo = screen.getByRole("link", { name: "Chunktra home" });
+  expect(screen.getByRole("main")).toContainElement(logo);
+  expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole("button", { name: /light and dark/ })).toBeInTheDocument();
+});

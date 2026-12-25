@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useSession } from "@/components/session";
 
-const SIGN_IN_PAGES = ["/login", "/signup"];
+export const SIGN_IN_PAGES = ["/login", "/signup"];
 
 /**
  * Sends people to the login page when they need it, and away when they do not.

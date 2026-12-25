@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AuthPanel } from "@/components/auth-panel";
+import { Logo } from "@/components/logo";
 import { useSession } from "@/components/session";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,58 +50,61 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-6 pb-24">
-      <h1 className="text-center font-heading text-4xl tracking-tight text-balance">{words.title}</h1>
-      <p className="mt-3 text-center text-muted-foreground">Answers from your contracts, with the clause beside them.</p>
+    <div className="grid flex-1 grid-cols-[minmax(0,1fr)] md:grid-cols-2">
+      <AuthPanel />
+      <main className="mx-auto flex w-full max-w-md flex-col justify-center px-6 py-20">
+        <Logo className="mx-auto w-fit" size="w-48" />
+        <h1 className="mt-10 text-center font-heading text-3xl tracking-tight text-balance">{words.title}</h1>
 
-      {(error ?? problem) && (
-        <p role="alert" className="mt-8 rounded-xl border border-destructive/40 px-4 py-3 text-sm text-destructive">
-          {error ?? problem}
+        {(error ?? problem) && (
+          <p role="alert" className="mt-8 rounded-xl border border-destructive/40 px-4 py-3 text-sm text-destructive">
+            {error ?? problem}
+          </p>
+        )}
+
+        {google && (
+          <>
+            {/* a full page visit, not a request from this page: Google shows its own page */}
+            <a href="/api/auth/google" className={cn(buttonVariants({ variant: "outline" }), "mt-8 h-11 gap-3 rounded-xl bg-card text-[0.95rem]")}>
+              <GoogleMark />
+              Continue with Google
+            </a>
+            <div className="mt-6 flex items-center gap-4 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+              or
+            </div>
+          </>
+        )}
+
+        <form onSubmit={submit} className={cn("flex flex-col gap-5", google ? "mt-6" : "mt-8")}>
+          {signup && <Field label="Name" name="name" autoComplete="name" maxLength={80} />}
+          <Field label="Email" name="email" type="email" autoComplete="email" maxLength={254} />
+          <Field
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete={signup ? "new-password" : "current-password"}
+            minLength={signup ? 10 : undefined}
+            maxLength={200}
+            hint={signup ? "At least 10 characters." : undefined}
+          />
+          <Button type="submit" disabled={busy} className="mt-1 h-11 rounded-xl text-[0.95rem]">
+            {busy ? words.busy : words.button}
+          </Button>
+        </form>
+
+        {signup && (
+          <p className="mt-5 text-center text-sm text-muted-foreground">
+            New accounts see public documents. An admin can give you more access.
+          </p>
+        )}
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          {words.other}{" "}
+          <Link href={words.href} className="text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:text-primary">
+            {words.link}
+          </Link>
         </p>
-      )}
-
-      {google && (
-        <>
-          {/* a full page visit, not a request from this page: Google shows its own page */}
-          <a href="/api/auth/google" className={cn(buttonVariants({ variant: "outline" }), "mt-8 h-11 gap-3 rounded-xl bg-card text-[0.95rem]")}>
-            <GoogleMark />
-            Continue with Google
-          </a>
-          <div className="mt-6 flex items-center gap-4 text-sm text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-            or
-          </div>
-        </>
-      )}
-
-      <form onSubmit={submit} className={cn("flex flex-col gap-5", google ? "mt-6" : "mt-8")}>
-        {signup && <Field label="Name" name="name" autoComplete="name" maxLength={80} />}
-        <Field label="Email" name="email" type="email" autoComplete="email" maxLength={254} />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete={signup ? "new-password" : "current-password"}
-          minLength={signup ? 10 : undefined}
-          maxLength={200}
-          hint={signup ? "At least 10 characters." : undefined}
-        />
-        <Button type="submit" disabled={busy} className="mt-1 h-11 rounded-xl text-[0.95rem]">
-          {busy ? words.busy : words.button}
-        </Button>
-      </form>
-
-      {signup && (
-        <p className="mt-5 text-center text-sm text-muted-foreground">
-          New accounts see public documents. An admin can give you more access.
-        </p>
-      )}
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        {words.other}{" "}
-        <Link href={words.href} className="text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:text-primary">
-          {words.link}
-        </Link>
-      </p>
-    </main>
+      </main>
+    </div>
   );
 }
 

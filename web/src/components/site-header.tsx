@@ -4,6 +4,8 @@ import { Moon, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
+import { SIGN_IN_PAGES } from "@/components/gate";
+import { Logo } from "@/components/logo";
 import { useSession } from "@/components/session";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,10 +19,17 @@ const PAGES = [
 export function SiteHeader() {
   const { login, signOut, users, user, switchUser, pick } = useSession();
   const path = usePathname();
-  const { resolvedTheme, setTheme } = useTheme();
+  // these pages show the logo above their form
+  if (SIGN_IN_PAGES.includes(path)) {
+    return (
+      <header className="absolute top-5 right-6">
+        <ThemeButton />
+      </header>
+    );
+  }
   return (
-    <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-10 gap-y-3 px-6 py-5">
-      <span className="font-heading text-2xl tracking-tight">Chunktra</span>
+    <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:gap-x-10 px-6 py-5">
+      <Logo />
       {!(login && !user) && (
         <nav aria-label="Pages" className="order-last flex w-full gap-6 text-[0.95rem] sm:order-none sm:w-auto sm:flex-1">
           {PAGES.map(({ href, label }) => (
@@ -80,17 +89,24 @@ export function SiteHeader() {
             <Settings />
           </Link>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 rounded-full"
-          aria-label="Switch between light and dark"
-          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-        >
-          <Sun className="hidden dark:block" />
-          <Moon className="dark:hidden" />
-        </Button>
+        <ThemeButton />
       </div>
     </header>
+  );
+}
+
+function ThemeButton() {
+  const { resolvedTheme, setTheme } = useTheme();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-9 rounded-full"
+      aria-label="Switch between light and dark"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      <Sun className="hidden dark:block" />
+      <Moon className="dark:hidden" />
+    </Button>
   );
 }
