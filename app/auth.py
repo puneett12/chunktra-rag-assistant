@@ -57,6 +57,7 @@ class SignUp(BaseModel):
     name: str
     email: str
     password: str
+    invite: str = ""
 
 
 class LogIn(BaseModel):
@@ -139,13 +140,13 @@ def router(roles: dict[str, User]) -> APIRouter:
     def me(ticket: Ticket = None):
         """Is login on, is Google set up, and who is this?"""
         if not settings.require_login:
-            return {"login": False, "google": False, "user": None}
-        return {"login": True, "google": google.enabled(),
+            return {"login": False, "google": False, "invite": False, "user": None}
+        return {"login": True, "google": google.enabled(), "invite": settings.invite_only,
                 "user": shown(accounts.find_session(ticket))}
 
     @r.post("/signup", dependencies=on, status_code=201)
     def sign_up(req: SignUp, response: Response, ticket: Ticket = None):
-        account = accounts.sign_up(req.name, req.email, req.password)
+        account = accounts.sign_up(req.name, req.email, req.password, req.invite)
         _welcome(response, account, ticket)
         return {"user": shown(account)}
 
@@ -220,6 +221,8 @@ def router(roles: dict[str, User]) -> APIRouter:
                 account = accounts.google_log_in(**google.finish(code, state, pending))
         except accounts.EmailTaken:
             problem = "password"
+        except accounts.InviteNeeded:
+            problem = "invite"
         except (google.GoogleError, accounts.AccountError) as e:
             log.warning("Google sign-in failed: %s", e)
             problem = "google"
@@ -236,5 +239,5 @@ def router(roles: dict[str, User]) -> APIRouter:
 
 def account_error(_: Request, exc: accounts.AccountError) -> JSONResponse:
     status = {accounts.WrongLogin: 401, accounts.TooManyTries: 429,
-              accounts.EmailTaken: 409}.get(type(exc), 422)
+              accounts.EmailTaken: 409, accounts.InviteNeeded: 403}.get(type(exc), 422)
     return JSONResponse({"detail": str(exc)}, status_code=status)

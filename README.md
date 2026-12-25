@@ -479,6 +479,36 @@ paid plans and takes no payments.
 Open the website at the address in `SITE_URL` (`http://localhost:3000`): changes
 sent from any other address are refused.
 
+### Inviting other people
+
+`make web` is for development. To let others use Chunktra, there is a separate
+version with its own data in `data/public/`: the synthetic samples and the CUAD
+contracts, and none of your accounts, logs or uploads.
+
+```bash
+make public-setup
+make public
+```
+
+It serves the finished website and the API together on `http://localhost:8080`,
+for this computer only. To reach it from outside, a tunnel such as
+[Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) gives it
+an `https` address. Start it with that address, or logging in is refused:
+
+```bash
+make public URL=https://your-address.ts.net
+```
+
+- **Sign-up needs a code.** `make public-invite` prints one. It works for one
+  person, for 14 days. New accounts are guests; `make public-access EMAIL= ROLE=`
+  gives more.
+- **Everyone has a daily limit:** 50 questions and 5 renewal reviews. Change them
+  with `QUESTIONS_PER_DAY` and `REVIEWS_PER_DAY` in `.env`.
+- **It refuses to start** without login, invites and limits.
+- The API's manual is hidden, `/health` says only whether it is ready, and large
+  requests are refused before they are read.
+- It works while this computer is on and awake.
+
 ### With Docker instead
 
 Needs Docker and Ollama, but no Python. Ollama stays outside the container,
@@ -624,6 +654,8 @@ unexpected error is a 500 with a reference number. Its details go to
 - Email addresses are not verified, because that needs an email service. Check
   who somebody is before giving them more access. For the same reason there is
   no "forgot password" email: an admin resets it.
+- The invite-only version has only been used on one computer, not yet through a
+  tunnel. Its daily limits start again when it is restarted.
 - Google sign-in has been tested with simulated replies, not a real account.
 - The audit log (`data/audit/audit.jsonl`, ignored by git) records questions,
   document names, and the email address of anyone whose access is changed, never
@@ -669,7 +701,7 @@ for the website, which is built as plain files, so Python stays the only server.
 | Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
 | Simpler interface | Streamlit |
-| Testing | pytest (472 tests) · Vitest (74 tests) · custom evaluation harness |
+| Testing | pytest (521 tests) · Vitest (78 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 
@@ -702,6 +734,7 @@ app/
                facts.py, assess.py, progress.py    evidence checks; dates and policy; saved reviews
   main.py                                          the API
   accounts.py, auth.py, google.py, users.py        login, access and demo users
+  public.py, limits.py                             website and API on one address; daily limits
   audit.py, errors.py, health.py, config.py        logs, health check, settings
 eval/          run_eval.py                         the evaluation harness
                questions*.yaml                     hand-written, CUAD, everyday, restricted
@@ -710,6 +743,7 @@ eval/          run_eval.py                         the evaluation harness
                agent_eval.py                       the renewal agent, against renewal_answers*.yaml
                report.sh                           every evaluation, one command
 scripts/       ingest.py
+               public.py                           the version other people can be invited to
 web/           src/app, src/components, src/lib    the website; asks the API for everything
                tests/
 ui/            streamlit_app.py, review_page.py    the simpler page

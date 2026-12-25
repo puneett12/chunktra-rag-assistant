@@ -7,6 +7,8 @@ type Session = {
   /** Must people log in? Null until the API says. If not, anyone picks a demo user. */
   login: boolean | null;
   google: boolean;
+  /** Does signing up take an invite code? */
+  invite: boolean;
   signedIn: (user: User) => void;
   /** The same person, with a new name. */
   updateUser: (user: User) => void;
@@ -36,6 +38,7 @@ export function useSession() {
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [login, setLogin] = useState<boolean | null>(null);
   const [google, setGoogle] = useState(false);
+  const [invite, setInvite] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<Doc[] | null>(null);
@@ -71,6 +74,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           become((all.find((u) => u.id === "guest") ?? all[0]).id);
         }
         setGoogle(me.google);
+        setInvite(me.invite ?? false);
         setLogin(me.login);
       })
       .catch((e) => setProblem(told(e)));
@@ -125,8 +129,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const user = users.find((u) => u.id === userId) ?? null;
   const value = useMemo(
-    () => ({ login, google, signedIn: enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked, pick }),
-    [login, google, enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked],
+    () => ({ login, google, invite, signedIn: enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked, pick }),
+    [login, google, invite, enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

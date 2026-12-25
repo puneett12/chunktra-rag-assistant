@@ -123,6 +123,7 @@ it("goes to Google with a full page visit", async () => {
 
 it.each([
   ["problem=password", /already has an account with a password/],
+  ["problem=invite", /need an invite code/],
   ["problem=%3Cb%3Ehello", null],
   ["problem=constructor", null],
 ])("explains %s only if it is one of ours", async (query, words) => {
@@ -185,4 +186,30 @@ it.each(["/login", "/signup"])("shows one logo on %s, above the form", async (pa
   expect(screen.getByRole("main")).toContainElement(logo);
   expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("button", { name: /light and dark/ })).toBeInTheDocument();
+});
+
+it("asks for an invite code only where one is needed, and sends it", async () => {
+  Object.assign(me, { invite: true });
+  const u = open("/signup");
+  await fillIn(u);
+  await u.type(screen.getByLabelText("Name"), "Ann");
+  const code = screen.getByLabelText("Invite code");
+  expect(code).toBeRequired();
+  await u.type(code, "ab12-cd34");
+  await u.click(screen.getByRole("button", { name: "Sign up" }));
+  await screen.findByText("Public Terms");
+  expect(sent[0].body).toMatchObject({ invite: "ab12-cd34" });
+});
+
+it("does not ask for a code to log in, or where sign-up is open", async () => {
+  Object.assign(me, { invite: true });
+  open("/login");
+  await screen.findByLabelText("Email");
+  expect(screen.queryByLabelText("Invite code")).toBeNull();
+});
+
+it("leaves the code out where sign-up is open", async () => {
+  open("/signup");
+  await screen.findByLabelText("Name");
+  expect(screen.queryByLabelText("Invite code")).toBeNull();
 });

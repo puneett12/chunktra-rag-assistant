@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 const PROBLEMS: Record<string, string> = {
   cancelled: "Google sign-in was cancelled.",
   password: "That email already has an account with a password. Log in with it below.",
+  invite: "New accounts need an invite code. Sign up with your email and the code instead.",
   google: "Google sign-in did not work. Try again, or use your email.",
 };
 
@@ -24,7 +25,7 @@ const WORDS = {
 };
 
 export function AuthPage({ mode }: { mode: "login" | "signup" }) {
-  const { google, signedIn, problem } = useSession();
+  const { google, invite, signedIn, problem } = useSession();
   const code = useSearchParams().get("problem");
   const [error, setError] = useState<string | null>(code && Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
     try {
       signedIn(
         signup
-          ? await signUp(field("name"), field("email"), field("password"))
+          ? await signUp(field("name"), field("email"), field("password"), field("invite"))
           : await logIn(field("email"), field("password")),
       );
     } catch (e) {
@@ -87,6 +88,9 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
             maxLength={200}
             hint={signup ? "At least 10 characters." : undefined}
           />
+          {signup && invite && (
+            <Field label="Invite code" name="invite" autoComplete="off" maxLength={40} hint="From the person who invited you. It works once." />
+          )}
           <Button type="submit" disabled={busy} className="mt-1 h-11 rounded-xl text-[0.95rem]">
             {busy ? words.busy : words.button}
           </Button>

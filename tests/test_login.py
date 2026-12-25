@@ -208,14 +208,14 @@ def test_other_sites_cannot_make_changes():
 def test_with_login_off_there_is_nothing_to_log_in_to(monkeypatch):
     monkeypatch.setattr(settings, "require_login", False)
     b = browser()
-    assert b.get("/auth/me").json() == {"login": False, "google": False, "user": None}
+    assert b.get("/auth/me").json() == {"login": False, "google": False, "invite": False, "user": None}
     assert sign_up(b).status_code == log_in(b).status_code == b.get("/auth/google").status_code == 404
     assert sees(b, headers={"X-User": "board"}) == ["public", "board"]
 
 
 def test_me_says_who_is_logged_in():
     b = browser()
-    assert b.get("/auth/me").json() == {"login": True, "google": False, "user": None}
+    assert b.get("/auth/me").json() == {"login": True, "google": False, "invite": False, "user": None}
     user = sign_up(b).json()["user"]
     assert b.get("/auth/me").json()["user"] == user
     assert (user["name"], user["email"]) == ("Ann", "ann@example.com")

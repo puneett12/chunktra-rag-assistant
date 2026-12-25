@@ -9,6 +9,7 @@ first admin is made here:
 
     python -m app.accounts access someone@example.com admin
     python -m app.accounts list
+    python -m app.accounts invite       (a sign-up code, for INVITE_ONLY=true)
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from app.users import GUEST, load_users
 
 SESSION_DAYS = 14
 MIN_PASSWORD, MAX_PASSWORD = 10, 200
+INVITE_DAYS = 14
 MAX_TRIES, TRIES_WINDOW = 10, 15 * 60      # wrong passwords for one email, in seconds
 
 SCHEMA = """
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, expires INTEGER NOT NULL,
     account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 """
 
 
@@ -56,6 +59,12 @@ class TooManyTries(AccountError):
 
 class EmailTaken(AccountError):
     pass
+
+
+class InviteNeeded(AccountError):
+    def __init__(self):
+        super().__init__("Sign-up needs an invite code, and that one is not valid. "
+                         "Each code works once.")
 
 
 @dataclass(frozen=True)
@@ -91,8 +100,13 @@ def _account(row: sqlite3.Row | None) -> Account | None:
 
 # --- passwords ----------------------------------------------------------------
 
+# slow on purpose, so only two at once: guesses must not take the whole computer
+_hashing = threading.Semaphore(2)
+
+
 def _scrypt(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5)
+    with _hashing:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5)
 
 
 def _hash(password: str) -> str:
@@ -123,6 +137,33 @@ def _count_try(email: str) -> None:
         _tries[email] = [*recent, now]
 
 
+# --- invites ------------------------------------------------------------------
+
+def _invite_hash(code: str) -> str:
+    return hashlib.sha256(re.sub(r"[\s-]", "", code).lower().encode()).hexdigest()
+
+
+def new_invite() -> str:
+    """A code that lets one person sign up, within INVITE_DAYS."""
+    code = secrets.token_hex(8)
+    now = int(time.time())
+    with _db() as db:
+        db.execute("DELETE FROM invites WHERE expires <= ?", (now,))
+        db.execute("INSERT INTO invites VALUES (?, ?)",
+                   (_invite_hash(code), now + INVITE_DAYS * 86400))
+    return "-".join(code[i:i + 4] for i in range(0, 16, 4))
+
+
+def _check_invite(invite: str) -> None:
+    """Cheap, and before the slow hashing of a password. _insert() has the last word."""
+    if not settings.invite_only:
+        return
+    with _db() as db:
+        if not db.execute("SELECT 1 FROM invites WHERE code = ? AND expires > ?",
+                          (_invite_hash(invite), int(time.time()))).fetchone():
+            raise InviteNeeded()
+
+
 # --- signing up and in --------------------------------------------------------
 
 def _clean_email(email: str) -> str:
@@ -132,10 +173,17 @@ def _clean_email(email: str) -> str:
     return email
 
 
-def _insert(email: str, name: str, password: str | None, google_id: str | None) -> Account:
+def _insert(email: str, name: str, password: str | None, google_id: str | None,
+            invite: str = "") -> Account:
     account = Account(f"acct-{secrets.token_hex(8)}", email, name, GUEST, password is not None)
     try:
         with _db() as db:
+            # with the account or not at all: a taken email does not use up the code,
+            # and two people cannot use one code at the same moment
+            if settings.invite_only and not db.execute(
+                    "DELETE FROM invites WHERE code = ? AND expires > ?",
+                    (_invite_hash(invite), int(time.time()))).rowcount:
+                raise InviteNeeded()
             db.execute("INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?)",
                        (account.id, email, name, password, google_id, account.role,
                         int(time.time())))
@@ -156,10 +204,11 @@ def _check_new_password(password: str) -> None:
         raise AccountError(f"Use a password of {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
 
 
-def sign_up(name: str, email: str, password: str) -> Account:
+def sign_up(name: str, email: str, password: str, invite: str = "") -> Account:
     name, email = _clean_name(name), _clean_email(email)
     _check_new_password(password)
-    return _insert(email, name, _hash(password), None)
+    _check_invite(invite)
+    return _insert(email, name, _hash(password), None, invite)
 
 
 def log_in(email: str, password: str) -> Account:
@@ -180,6 +229,7 @@ def google_log_in(google_id: str, email: str, name: str) -> Account:
 
     Never joined to an account that already has this email: nobody checked that
     whoever made that one owns the address, and they would still have its password.
+    When sign-up needs an invite, Google only lets in people who already have an account.
     """
     with _db() as db:
         row = db.execute("SELECT * FROM accounts WHERE google_id = ?", (google_id,)).fetchone()
@@ -301,7 +351,11 @@ def main(argv: list[str]) -> int:
         for a in everyone():
             print(f"{a.email:40} {a.role:8} {'password' if a.has_password else 'Google'}")
         return 0
+    if argv == ["invite"]:
+        print(f"{new_invite()}\nGood for one person, for {INVITE_DAYS} days.")
+        return 0
     print("Usage: python -m app.accounts access EMAIL ROLE\n"
+          "       python -m app.accounts invite\n"
           "       python -m app.accounts list", file=sys.stderr)
     return 2
 

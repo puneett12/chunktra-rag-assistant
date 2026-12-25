@@ -30,6 +30,9 @@ def accounts_file(monkeypatch, tmp_path):
     path = tmp_path / "accounts" / "accounts.db"
     monkeypatch.setattr(settings, "accounts_file", str(path))
     monkeypatch.setattr(settings, "require_login", False)
+    monkeypatch.setattr(settings, "invite_only", False)
+    monkeypatch.setattr(settings, "questions_per_day", 0)
+    monkeypatch.setattr(settings, "reviews_per_day", 0)
     return path
 
 

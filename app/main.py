@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import accounts, audit, auth, errors
+from app import accounts, audit, auth, errors, limits
 from app import health as app_health
 from app.agent import review
 from app.config import settings
@@ -59,18 +59,23 @@ def unexpected(_: Request, exc: Exception):
     return JSONResponse({"detail": errors.report(exc)}, status_code=500)
 
 
+@app.exception_handler(limits.LimitReached)
+def limit_reached(_: Request, exc: limits.LimitReached):
+    return JSONResponse({"detail": str(exc)}, status_code=429)
+
+
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
 class AskRequest(BaseModel):
-    question: str = Field(..., min_length=3)
-    top_k: int | None = None
+    question: str = Field(..., min_length=3, max_length=2000)
+    top_k: int | None = Field(None, ge=1, le=100)
     use_rerank: bool = True
 
 
 class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=2)
-    top_k: int | None = None
+    query: str = Field(..., min_length=2, max_length=2000)
+    top_k: int | None = Field(None, ge=1, le=100)
     use_rerank: bool = True
 
 
@@ -128,8 +133,9 @@ def my_usage(user: CurrentUser):
 @app.post("/search")
 def search_endpoint(req: SearchRequest, user: CurrentUser):
     """Retrieval only -- no LLM. The first thing to check when an answer is wrong."""
-    hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank,
-                  allowed_tags=list(user.tags))
+    with limits.counted(user.id, "question", settings.questions_per_day):
+        hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank,
+                      allowed_tags=list(user.tags))
     audit.record(user.id, "search", req.query, [h["meta"]["source_path"] for h in hits])
     return {"query": req.query, "results": hits}
 
@@ -140,8 +146,9 @@ def ask_endpoint(req: AskRequest, user: CurrentUser):
 
     If the LLM fails this is a 503, with the passages that were found.
     """
-    result = answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
-                             allowed_tags=list(user.tags))
+    with limits.counted(user.id, "question", settings.questions_per_day):
+        result = answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
+                                 allowed_tags=list(user.tags))
     audit.record_answer(user.id, req.question, result)
     if result.get("error"):
         return JSONResponse({"detail": result["error"], **result}, status_code=503)
@@ -174,7 +181,8 @@ def review_error(_: Request, exc: review.ReviewError):
 @app.post("/reviews", status_code=202)
 def start_review(req: ReviewRequest, user: CurrentUser):
     """Start reviewing one contract. Only one review runs at a time."""
-    return {"review_id": review.launch(user, req.document_id), "status": "running"}
+    with limits.counted(user.id, "review", settings.reviews_per_day):
+        return {"review_id": review.launch(user, req.document_id), "status": "running"}
 
 
 @app.get("/reviews")

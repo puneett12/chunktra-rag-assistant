@@ -1,4 +1,5 @@
-.PHONY: install ingest api ui web eval leaks review agent-eval report access accounts test clean
+.PHONY: install ingest api ui web eval leaks review agent-eval report access accounts \
+	public-setup public public-invite public-access public-accounts test clean
 
 install:
 	python3 -m venv .venv
@@ -36,6 +37,22 @@ access:
 
 accounts:
 	.venv/bin/python -m app.accounts list
+
+# A version other people can be invited to, with its own data: see scripts/public.py
+public-setup:
+	.venv/bin/python scripts/public.py setup
+
+public:
+	.venv/bin/python scripts/public.py run $(URL)
+
+public-invite:
+	@.venv/bin/python scripts/public.py invite
+
+public-access:
+	@.venv/bin/python scripts/public.py access $(EMAIL) $(ROLE)
+
+public-accounts:
+	@.venv/bin/python scripts/public.py list
 
 report:
 	bash eval/report.sh
