@@ -79,7 +79,7 @@ def main() -> int:
             r = start(user, a.document, today=a.today, on_step=show_step)
         show(r)
         if r["status"] != "waiting":
-            print(f"\nStatus: {r['status']}.")
+            print(f"\nStatus: {r['status']}." + (f" {r['error']}" if r["error"] else ""))
             return 0
         try:
             decisions = ask(r["drafts"])

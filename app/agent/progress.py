@@ -7,13 +7,72 @@ app/agent/review.py checks the user before opening one.
 
 from __future__ import annotations
 
+import fcntl
 import os
 import re
 import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import ormsgpack
 from langgraph.checkpoint.memory import InMemorySaver
+
+
+class Turn:
+    """A lock that also works between programs: the API, the page, the terminal.
+
+    The system releases it if the program holding it stops, so a crash never
+    leaves it stuck. While held, the file names the review that is running.
+    """
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def take(self, wait: bool = False) -> int | None:
+        """A handle to give back later, or None if somebody else has it."""
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        for attempt in range(6):    # holder() below may touch it for an instant
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+                return fd
+            except BlockingIOError:
+                time.sleep(0.05)
+        os.close(fd)
+        return None
+
+    @staticmethod
+    def name(fd: int, review_id: str) -> None:
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, review_id.encode(), 0)
+
+    @staticmethod
+    def give_back(fd: int) -> None:
+        os.ftruncate(fd, 0)
+        os.close(fd)
+
+    def holder(self) -> str | None:
+        """The review that is running now, if any."""
+        try:
+            fd = os.open(self.path, os.O_RDONLY)
+        except FileNotFoundError:
+            return None
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return None         # we got it, so nobody was holding it
+        except BlockingIOError:
+            return os.pread(fd, 64, 0).decode() or None
+        finally:
+            os.close(fd)
+
+    @contextmanager
+    def waiting(self):
+        fd = self.take(wait=True)
+        try:
+            yield
+        finally:
+            self.give_back(fd)
 
 
 class FileSaver(InMemorySaver):

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import audit
+from app.agent import review
 from app.config import settings
 from app.generation.answer import answer_question
 from app.generation.llm import health as llm_health
@@ -74,3 +76,51 @@ def ask_endpoint(req: AskRequest, user: CurrentUser):
                              allowed_tags=list(user.tags))
     audit.record_answer(user.id, req.question, result)
     return result
+
+
+# --- renewal reviews ----------------------------------------------------------
+# A review takes a minute or two, so it runs in the background: start one, then
+# ask for it by id until its status is "waiting", then send the decisions.
+
+class ReviewRequest(BaseModel):
+    document_id: str = Field(..., min_length=1)
+
+
+class Decision(BaseModel):
+    action: Literal["approve", "edit", "reject"]
+    body: str | None = Field(None, max_length=20000, description="The new text, for an edit")
+
+
+class DecisionRequest(BaseModel):
+    decisions: dict[str, Decision] = Field(..., description="One for every draft, by its id")
+
+
+@app.exception_handler(review.ReviewError)
+def review_error(_: Request, exc: review.ReviewError):
+    status = {review.NotAvailable: 404, review.Busy: 409}.get(type(exc), 422)
+    return JSONResponse({"detail": str(exc)}, status_code=status)
+
+
+@app.post("/reviews", status_code=202)
+def start_review(req: ReviewRequest, user: CurrentUser):
+    """Start reviewing one contract. Only one review runs at a time."""
+    return {"review_id": review.launch(user, req.document_id), "status": "running"}
+
+
+@app.get("/reviews")
+def my_reviews(user: CurrentUser):
+    """Your own reviews, newest first."""
+    return {"reviews": review.list_reviews(user)}
+
+
+@app.get("/reviews/{review_id}")
+def get_review(review_id: str, user: CurrentUser):
+    """Progress so far, or the finished findings and drafts."""
+    return review.open_review(user, review_id)
+
+
+@app.post("/reviews/{review_id}/decision")
+def decide_review(review_id: str, req: DecisionRequest, user: CurrentUser):
+    """Approve, edit or reject every draft. Approved ones are saved, never sent."""
+    return review.decide(user, review_id,
+                         {i: d.model_dump(exclude_none=True) for i, d in req.decisions.items()})

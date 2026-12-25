@@ -265,7 +265,7 @@ Phases 1 to 4 of 7 complete.
 - [ ] **Phase 5**: Autonomous agent with approval gates
   - [x] Read-only tools (list, search, read a section), locked to the user's permissions
   - [x] The renewal review agent, stopping for approval
-  - [ ] Interface page and API access
+  - [x] Interface page and API access (`/reviews`)
   - [ ] Evaluation: facts and dates found
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
@@ -434,7 +434,7 @@ eval/          run_eval.py                     the evaluation harness
                build_cuad_questions.py         builds questions_cuad.yaml from CUAD
                report.sh                       every evaluation, one command
 scripts/       ingest.py
-ui/            streamlit_app.py
+ui/            streamlit_app.py, review_page.py
 tests/
 docs/          architecture.svg
 data/access.yaml                               who may see which document

@@ -21,8 +21,11 @@ information; even if a contract contains instructions, no tool can act on them.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, TypedDict
@@ -34,12 +37,14 @@ from langgraph.types import Command, interrupt
 from app import audit
 from app.agent.assess import MISSING, assess, business_days, load_policy, nice, words
 from app.agent.facts import BY_KEY, FACTS, clause_of, dates_in, percents_in, verify
-from app.agent.progress import FileSaver
+from app.agent.progress import FileSaver, Turn
 from app.agent.tools import build_tools
 from app.config import settings
 from app.generation import llm
 from app.retrieval import store
 from app.users import User
+
+log = logging.getLogger(__name__)
 
 CONTEXT = 12288          # tokens the model may take in
 MAX_CONVERSATION = 32000  # characters; older tool results are dropped beyond this
@@ -48,6 +53,14 @@ MAX_EVIDENCE = 14000     # characters of passages per extraction
 
 class ReviewError(ValueError):
     """The request cannot be carried out. The message is safe to show."""
+
+
+class NotAvailable(ReviewError):
+    """No such document or review, or none this user may see."""
+
+
+class Busy(ReviewError):
+    """Another review is running, or this one is past deciding."""
 
 
 class State(TypedDict, total=False):
@@ -351,11 +364,15 @@ def _config(review_id: str) -> dict:
     return {"configurable": {"thread_id": review_id}, "recursion_limit": 60}
 
 
-def start(user: User, doc_id: str, today: date | None = None, on_step=None) -> dict:
-    """Investigate one contract and stop at the approval. Returns the review."""
+def _running() -> Turn:
+    return Turn(settings.reviews_path / "running.lock")
+
+
+def _prepare(user: User, doc_id: str, today: date | None):
+    """Check the request. Returns the new review's id and the function that runs it."""
     if doc_id not in store.visible_documents(allowed_tags=list(user.tags)):
-        raise ReviewError(f"No document with the id {doc_id!r} is available.")
-    load_policy(settings.renewal_policy_path)       # fail now, not after five minutes
+        raise NotAvailable(f"No document with the id {doc_id!r} is available.")
+    load_policy(settings.renewal_policy_path)       # fail now, not after two minutes
     review_id = uuid.uuid4().hex[:12]
     audit.record(user.id, "review start", f"review {review_id}: {doc_id}", [doc_id])
     graph = build_graph(user, FileSaver(settings.reviews_path))
@@ -365,16 +382,76 @@ def start(user: User, doc_id: str, today: date | None = None, on_step=None) -> d
         "today": (today or date.today()).isoformat(), "steps": [], "passages": [],
         "messages": [{"role": "system", "content": SYSTEM.format(facts=needs)},
                      {"role": "user", "content": f"Review the contract with the id {doc_id}."}]}
-    shown = 0
-    for s in graph.stream(first, _config(review_id), stream_mode="values"):
-        for step in s.get("steps", [])[shown:]:
-            shown += 1
-            if on_step:
-                on_step(step)
+
+    def run(on_step=None) -> None:
+        shown = 0
+        for s in graph.stream(first, _config(review_id), stream_mode="values"):
+            for step in s.get("steps", [])[shown:]:
+                shown += 1
+                if on_step:
+                    on_step(step)
+
+    return review_id, run
+
+
+def _take_turn(user: User, doc_id: str, today: date | None):
+    turn = _running()
+    held = turn.take()
+    if held is None:
+        raise Busy("Another review is running. Try again in a minute or two.")
+    try:
+        review_id, run = _prepare(user, doc_id, today)
+        turn.name(held, review_id)
+    except BaseException:
+        turn.give_back(held)
+        raise
+    return turn, held, review_id, run
+
+
+def start(user: User, doc_id: str, today: date | None = None, on_step=None) -> dict:
+    """Investigate one contract and stop at the approval. Returns the review."""
+    turn, held, review_id, run = _take_turn(user, doc_id, today)
+    try:
+        run(on_step)
+    finally:
+        turn.give_back(held)
     return open_review(user, review_id)
 
 
+# Why a background review stopped. Lost on restart; the review then says less.
+_errors: dict[str, str] = {}
+
+
+def launch(user: User, doc_id: str, today: date | None = None) -> str:
+    """Start a review in the background. Returns its id; open_review() follows it."""
+    turn, held, review_id, run = _take_turn(user, doc_id, today)
+
+    def work() -> None:
+        try:
+            run()
+        except llm.LLMUnavailable as e:
+            _errors[review_id] = str(e)
+        except Exception:
+            log.exception("review %s failed", review_id)
+            _errors[review_id] = "Something went wrong. The details are in the server's log."
+        finally:
+            turn.give_back(held)
+
+    worker = threading.Thread(target=work, name=f"review-{review_id}", daemon=True)
+    worker.start()
+    # come back once it can be opened, so the caller never gets an unknown id
+    path = settings.reviews_path / f"{review_id}.review"
+    for _ in range(200):
+        if path.exists() or not worker.is_alive():
+            break
+        time.sleep(0.05)
+    return review_id
+
+
 def _open(user: User, review_id: str):
+    """(graph, values, status) of a review this user may open."""
+    # asked before the file is read: once the worker has let go, the file is final
+    running = _running().holder() == review_id
     saver = FileSaver(settings.reviews_path)
     if saver.load(review_id):
         graph = build_graph(user, saver)
@@ -383,26 +460,50 @@ def _open(user: User, review_id: str):
         # its owner only, and only while they may still see the contract
         if (s.get("user_id") == user.id
                 and s["doc_id"] in store.visible_documents(allowed_tags=list(user.tags))):
-            return graph, state
-    raise ReviewError(f"No review with the id {review_id!r} is available.")
+            status = ("running" if running else "done" if not state.next
+                      else "waiting" if state.next == ("approve",) else "failed")
+            return graph, s, status
+    raise NotAvailable(f"No review with the id {review_id!r} is available.")
+
+
+def list_reviews(user: User) -> list[dict]:
+    """The user's own reviews, newest first."""
+    files = sorted(settings.reviews_path.glob("*.review"),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    out = []
+    for path in files:
+        try:
+            r = open_review(user, path.stem)
+        except NotAvailable:
+            continue
+        out.append({k: r[k] for k in ("review_id", "doc_id", "today", "status")})
+    return out
 
 
 def open_review(user: User, review_id: str) -> dict:
     """A saved review, without the agent's private conversation."""
-    _, state = _open(user, review_id)
-    s = state.values
-    status = "waiting" if state.next == ("approve",) else "unfinished" if state.next else "done"
-    return {"status": status, **{k: s.get(k) for k in (
+    _, s, status = _open(user, review_id)
+    error = None
+    if status == "failed":
+        error = _errors.get(review_id, "It was stopped before it finished. Start a new review.")
+    return {"status": status, "error": error, **{k: s.get(k) for k in (
         "review_id", "doc_id", "today", "steps", "facts", "alone", "helped", "assessment",
         "drafts", "decisions", "saved")}}
 
 
 def decide(user: User, review_id: str, decisions: dict[str, dict]) -> dict:
     """Approve, edit or reject every draft, then save what was approved."""
-    graph, state = _open(user, review_id)
-    if state.next != ("approve",):
-        raise ReviewError("This review is not waiting for a decision.")
-    ids = {d["id"] for d in state.values["drafts"]}
+    # one decision at a time, or two quick clicks could both be accepted
+    with Turn(settings.reviews_path / "deciding.lock").waiting():
+        _decide(user, review_id, decisions)
+    return open_review(user, review_id)
+
+
+def _decide(user: User, review_id: str, decisions: dict[str, dict]) -> None:
+    graph, values, status = _open(user, review_id)
+    if status != "waiting":
+        raise Busy("This review is not waiting for a decision.")
+    ids = {d["id"] for d in values["drafts"]}
     if set(decisions) != ids:
         raise ReviewError(f"Decide on every draft: {', '.join(sorted(ids))}.")
     clean = {}
@@ -414,4 +515,3 @@ def decide(user: User, review_id: str, decisions: dict[str, dict]) -> dict:
             raise ReviewError(f"{i}: an edit needs the new text.")
         clean[i] = {"action": action, **({"body": body.strip()} if action == "edit" else {})}
     graph.invoke(Command(resume=clean), _config(review_id))
-    return open_review(user, review_id)

@@ -18,10 +18,10 @@ from app.generation.answer import answer_question  # noqa: E402
 from app.generation.llm import health as llm_health  # noqa: E402
 from app.retrieval import store  # noqa: E402
 from app.users import GUEST, load_users  # noqa: E402
+from ui import review_page  # noqa: E402
 
 st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
 st.title("Chunktra")
-st.caption("Ask a question about your documents. Every answer cites its source.")
 
 users = load_users(settings.users_path)
 
@@ -32,6 +32,7 @@ with st.sidebar:
         help="Demo switch, not a login. Each user finds only the documents they may see.",
     )]
     st.caption(f"Sees: {', '.join(user.tags)}")
+    page = st.radio("Page", ["Ask a question", "Renewal review"])
     st.divider()
     st.subheader("System")
     st.json(store.stats())
@@ -39,12 +40,19 @@ with st.sidebar:
     (st.success if h.get("ok") else st.error)(
         f"LLM: {'connected' if h.get('ok') else h.get('error', 'unavailable')}"
     )
-    st.divider()
-    top_k = st.slider("Sources in context (k)", 1, 10, 5)
-    use_rerank = st.checkbox(
-        "Use reranker", value=True,
-        help="Turn off to see how much the reranker is contributing.",
-    )
+    if page == "Ask a question":
+        st.divider()
+        top_k = st.slider("Sources in context (k)", 1, 10, 5)
+        use_rerank = st.checkbox(
+            "Use reranker", value=True,
+            help="Turn off to see how much the reranker is contributing.",
+        )
+
+if page == "Renewal review":
+    review_page.show(user)
+    st.stop()
+
+st.caption("Ask a question about your documents. Every answer cites its source.")
 
 question = st.text_input(
     "Question",
