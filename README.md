@@ -8,6 +8,9 @@ don't cover this."
 
 Runs entirely on a laptop. No API keys, no per-query cost.
 
+**Live: [chunktra.taild61c19.ts.net](https://chunktra.taild61c19.ts.net)**. Sign-up
+needs an invite code. It runs on my own computer, so it is only up while that is on.
+
 - **Answers with proof.** Every answer links to the passage it came from.
 - **Permissions inside the search.** People only get answers from documents they
   may read: [0 leaks in 128 searches](#permissions-proving-nothing-leaks).
@@ -654,8 +657,8 @@ unexpected error is a 500 with a reference number. Its details go to
 - Email addresses are not verified, because that needs an email service. Check
   who somebody is before giving them more access. For the same reason there is
   no "forgot password" email: an admin resets it.
-- The invite-only version has only been used on one computer, not yet through a
-  tunnel. Its daily limits start again when it is restarted.
+- The live site runs on one laptop, so it goes offline when that sleeps. Its daily
+  limits start again when it is restarted.
 - Google sign-in has been tested with simulated replies, not a real account.
 - The audit log (`data/audit/audit.jsonl`, ignored by git) records questions,
   document names, and the email address of anyone whose access is changed, never
