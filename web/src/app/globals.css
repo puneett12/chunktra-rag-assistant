@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --font-heading: "Newsreader Variable", Georgia, serif;
+  --color-highlight: var(--highlight);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #faf9f6;
+  --foreground: #1b1a17;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #1d4738;
+  --secondary: #e8ece6;
+  --muted: #efede7;
+  --accent: #efede7;
+  --destructive: #9c2f23;
+  --border: #e3e0d8;
+  --input: #e3e0d8;
+  --ring: #1d4738;
+  --highlight: #d9e8dd;
+  --radius: 0.75rem;
+  --card-foreground: #1b1a17;
+  --popover-foreground: #1b1a17;
+  --primary-foreground: #faf9f6;
+  --secondary-foreground: #1d4738;
+  --muted-foreground: #69655b;
+  --accent-foreground: #1b1a17;
+}
+
+.dark {
+  --background: #131311;
+  --foreground: #eceae3;
+  --card: #1b1b18;
+  --popover: #201f1c;
+  --primary: #9cc9b1;
+  --secondary: #26302a;
+  --muted: #26251f;
+  --accent: #2a2923;
+  --destructive: #ef9a8d;
+  --border: #2f2e29;
+  --input: #3a3933;
+  --ring: #9cc9b1;
+  --highlight: #2c4a3b;
+  --card-foreground: #eceae3;
+  --popover-foreground: #eceae3;
+  --primary-foreground: #131311;
+  --secondary-foreground: #9cc9b1;
+  --muted-foreground: #a09c90;
+  --accent-foreground: #eceae3;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}

@@ -1,4 +1,4 @@
-.PHONY: install ingest api ui eval leaks review agent-eval report test clean
+.PHONY: install ingest api ui web eval leaks review agent-eval report test clean
 
 install:
 	python3 -m venv .venv
@@ -12,6 +12,9 @@ ingest:
 
 api:
 	.venv/bin/uvicorn app.main:app --reload --port 8001
+
+web:
+	cd web && npm install --no-audit --no-fund && npm run dev
 
 ui:
 	.venv/bin/streamlit run ui/streamlit_app.py

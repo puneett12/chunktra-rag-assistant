@@ -227,3 +227,25 @@ def test_api_searches_as_public_when_nobody_is_named(monkeypatch):
     assert client.post("/search", json={"query": "merit budget"}).status_code == 200
     assert client.post("/ask", json={"question": "merit budget?"}).status_code == 200
     assert seen == [("search", ["public"]), ("ask", ["public"])]
+
+
+@pytest.mark.parametrize("user, sees", [("guest", {"public"}), ("hr", {"public", "hr"}),
+                                        ("admin", {"public", "hr", "board"})])
+def test_the_document_list_shows_only_what_the_user_may_see(index, user, sees):
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    r = TestClient(main.app).get("/documents", headers={"X-User": user})
+    want = {c.doc_id for c in _chunks() if set(c.access_tags) & sees}
+    assert {d["id"] for d in r.json()["documents"]} == want
+    assert want < {c.doc_id for c in _chunks()}         # somebody's document is always left out
+
+
+def test_the_user_list_matches_the_users_file():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    users = TestClient(main.app).get("/users").json()["users"]
+    assert {u["id"]: u["sees"] for u in users} == {i: list(u.tags) for i, u in main.USERS.items()}

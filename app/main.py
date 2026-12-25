@@ -13,6 +13,7 @@ from app import health as app_health
 from app.agent import review
 from app.config import settings
 from app.generation.answer import answer_question
+from app.retrieval import store
 from app.retrieval.store import IndexMissing
 from app.retrieval.search import search
 from app.users import UnknownUser, User, find_user, load_users
@@ -69,6 +70,19 @@ def health():
     """Ready to answer? If not (503), `problems` says what to do about it."""
     result = app_health.check()
     return JSONResponse(result, status_code=200 if result["ready"] else 503)
+
+
+@app.get("/users")
+def list_users():
+    """The demo users to choose from, and which access tags each one holds."""
+    return {"users": [{"id": u.id, "name": u.name, "sees": list(u.tags)} for u in USERS.values()]}
+
+
+@app.get("/documents")
+def list_documents(user: CurrentUser):
+    """The documents this user may see. Others are left out without a hint."""
+    visible = store.visible_documents(allowed_tags=list(user.tags))
+    return {"documents": [{"id": i, "title": title} for i, title in visible.items()]}
 
 
 @app.post("/search")

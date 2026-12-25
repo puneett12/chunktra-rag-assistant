@@ -61,6 +61,7 @@ def _source_list(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "source_path": m.get("source_path"),
             "rerank_score": round(h.get("rerank_score", 0.0), 4),
             "found_by": h.get("found_by", []),
+            "text": h["text"],
             "excerpt": h["text"][:400] + ("..." if len(h["text"]) > 400 else ""),
         })
     return out

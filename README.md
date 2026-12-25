@@ -308,7 +308,11 @@ Phases 1 to 6 of 7 complete.
   - [x] Error handling: clear messages and a health check
   - [x] Caching of repeated questions, kept apart by permissions
   - [x] Docker: the page and the API with one command
-- [ ] **Phase 7**: Deployment, demo, write-up
+- [ ] **Phase 7**: Website, demo, write-up
+  - [x] Website: ask a question, with the exact clause beside the answer
+  - [ ] Website: renewal review and documents
+  - [ ] Public demo
+  - [ ] Write-up
 
 ---
 
@@ -334,13 +338,14 @@ agreement?"*
 |---|---|
 | `make ingest` | Rebuild both indexes from `data/raw/` |
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
+| `make web` | The website at `localhost:3000` (needs Node.js 22+, and `make api` running) |
 | `make ui` | Streamlit interface |
 | `make eval` | Measure retrieval accuracy |
 | `make review DOC=<document id>` | Review a contract for renewal, then approve or reject the drafts (add `AS=board` to act as another user) |
 | `make agent-eval` | Test the renewal agent on 10 contracts (about half an hour) |
 | `make leaks` | Check that restricted documents never reach the wrong user |
 | `make report` | Run every evaluation and save the results |
-| `make test` | Unit tests |
+| `make test` | Unit tests (the website's: `cd web && npm test`) |
 
 Six synthetic sample documents ship in `data/samples/` so the project runs out
 of the box: four public contracts and policies, and two restricted documents
@@ -420,6 +425,9 @@ curl -X POST localhost:8001/ask \
 Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
 `hr`, `board` or `admin`). No header means guest; an unknown user gets a 401.
 
+`GET /users` lists the demo users, and `GET /documents` what the current one may
+see.
+
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
 
@@ -490,7 +498,8 @@ interface renders from Python via Streamlit.
 | Reranking | `bge-reranker-base` cross-encoder |
 | Generation | Ollama — `qwen2.5:7b-instruct` |
 | Users, access rules, audit log | YAML and JSON Lines files, no database |
-| Interface | Streamlit |
+| Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
+| First interface | Streamlit |
 | Testing | pytest · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
@@ -527,6 +536,7 @@ eval/          run_eval.py                     the evaluation harness
                agent_eval.py                   the renewal agent, against renewal_answers*.yaml
                report.sh                       every evaluation, one command
 scripts/       ingest.py
+web/           src/app, src/components, src/lib  the website; asks the API for everything
 ui/            streamlit_app.py, review_page.py
 tests/
 docs/          architecture.svg
