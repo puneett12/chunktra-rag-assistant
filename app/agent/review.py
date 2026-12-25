@@ -36,7 +36,8 @@ from langgraph.types import Command, interrupt
 
 from app import audit
 from app.agent.assess import MISSING, assess, business_days, load_policy, nice, words
-from app.agent.facts import BY_KEY, FACTS, clause_of, dates_in, percents_in, verify
+from app.agent.facts import (BY_KEY, FACTS, clause_of, dates_in, percents_in, renews_by_itself,
+                             verify)
 from app.agent.progress import FileSaver, Turn
 from app.agent.tools import build_tools
 from app.config import settings
@@ -49,6 +50,10 @@ log = logging.getLogger(__name__)
 CONTEXT = 12288          # tokens the model may take in
 MAX_CONVERSATION = 32000  # characters; older tool results are dropped beyond this
 MAX_EVIDENCE = 14000     # characters of passages per extraction
+OPENING = 3000           # characters; where a contract names its date and parties
+MAX_IDLE = 3             # tool calls in a row that bring nothing new, then stop
+NOTHING_NEW = ("Nothing new: you have already read these passages. Search in different words, read "
+               "another section, look for amendments, or reply DONE.")
 
 
 class ReviewError(ValueError):
@@ -69,6 +74,7 @@ class State(TypedDict, total=False):
     doc_id: str
     today: str
     messages: list[dict]
+    idle: int              # tool calls in a row that brought nothing new
     checked: bool          # the agent has had its one reminder
     steps: list[dict]
     passages: list[dict]
@@ -250,12 +256,17 @@ def build_graph(user: User, saver: FileSaver):
     def act(s: State) -> dict:
         call = s["messages"][-1]["tool_calls"][0]["function"]
         text, passages, step = run_tool(call["name"], call.get("arguments"), "agent")
+        after = _add(s["passages"], passages)
+        repeat = step in s["steps"] or (passages and len(after) == len(s["passages"]))
         return {"messages": s["messages"] + [
-                    {"role": "tool", "tool_name": call["name"], "content": text}],
-                "passages": _add(s["passages"], passages), "steps": s["steps"] + [step]}
+                    {"role": "tool", "tool_name": call["name"],
+                     "content": NOTHING_NEW if repeat else text}],
+                "passages": after, "steps": s["steps"] + [step],
+                "idle": s.get("idle", 0) + 1 if repeat else 0}
 
     def after_act(s: State) -> str:
-        return "think" if len(s["steps"]) < settings.agent_max_steps else "extract"
+        stuck = s["idle"] >= MAX_IDLE
+        return "extract" if stuck or len(s["steps"]) >= settings.agent_max_steps else "think"
 
     def find(doc_ids: list[str], passages: list[dict], base: str, keys: list[str]) -> dict:
         """Facts from the contract, then from its amendments, which win."""
@@ -269,9 +280,18 @@ def build_graph(user: User, saver: FileSaver):
                       for k, f in found.items()}
         return facts
 
+    def opening(doc_id: str) -> list[dict]:
+        """The first page, where the start date nearly always is. Searches often miss it."""
+        audit.record(user.id, "agent read", f"{doc_id} opening",
+                     [store.source_path(doc_id, allowed_tags=tags)])
+        text = store.document_text(doc_id, allowed_tags=tags)[:OPENING]
+        return [{"doc_id": doc_id, "section": "(preamble)", "text": text}]
+
     def extract(s: State) -> dict:
         docs = [s["doc_id"], *related_amendments(s["doc_id"], visible())]
         facts = find(docs, s["passages"], s["doc_id"], [f.key for f in FACTS])
+        if "auto_renews" not in facts and (proof := renews_by_itself(facts)):
+            facts["auto_renews"] = proof
         return {"facts": facts, "alone": sorted(facts), "helped": []}
 
     def checklist(s: State) -> dict:
@@ -289,6 +309,8 @@ def build_graph(user: User, saver: FileSaver):
                     "query": BY_KEY[k].query, "document_id": doc_id}, "checklist")
                 steps.append(step)
                 new = _add(new, found)
+            if "start_date" in keys:
+                new = opening(doc_id) + new
             passages = _add(passages, new)
             # three at a time: a small model answers a short list better
             for i in range(0, len(keys), 3):
@@ -296,6 +318,9 @@ def build_graph(user: User, saver: FileSaver):
                 helped |= {k for k, f in more.items()
                            if facts.get(k, {}).get("value") != f["value"]}
                 facts.update(more)
+        if "auto_renews" not in facts and (proof := renews_by_itself(facts)):
+            facts["auto_renews"] = proof
+            helped.add("auto_renews")
         return {"facts": facts, "passages": passages, "steps": steps, "helped": sorted(helped),
                 "alone": [k for k in s["alone"] if k not in helped]}
 

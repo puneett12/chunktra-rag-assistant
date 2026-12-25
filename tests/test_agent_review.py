@@ -148,9 +148,40 @@ def test_an_amendment_nobody_opened_is_still_checked(world):
 
 def test_the_step_limit_holds(world, monkeypatch):
     monkeypatch.setattr(settings, "agent_max_steps", 4)
-    model = world(*[READ] * 50)
+    model = world(*[("search_documents", {"query": f"q{i}"}) for i in range(50)])
+    monkeypatch.setattr(R, "MAX_IDLE", 99)
     r = R.start(GUEST, "acme-supply", TODAY)
     assert model.thinking == 4 and sum(s["by"] == "agent" for s in r["steps"]) == 4
+
+
+def test_an_agent_that_repeats_itself_is_told_and_then_stopped(world):
+    model = world(*[READ] * 50)
+    r = R.start(GUEST, "acme-supply", TODAY)
+    assert sum(s["by"] == "agent" for s in r["steps"]) == 4      # one useful search, three repeats
+    replies = [m["content"] for m in model.seen[-1] if m["role"] == "tool"]
+    assert replies[0] != R.NOTHING_NEW and replies[1:] == [R.NOTHING_NEW] * 2
+
+
+def test_something_new_in_between_starts_the_count_again(world):
+    world(READ, READ, READ, READ_AMENDMENT, READ, READ, READ_AMENDMENT, READ_AMENDMENT)
+    r = R.start(GUEST, "acme-supply", TODAY)
+    assert sum(s["by"] == "agent" for s in r["steps"]) == 7
+
+
+def test_the_checklist_reads_the_opening_for_the_start_date(world, monkeypatch, audit_file):
+    world()
+    monkeypatch.setattr(search_mod, "search", lambda *a, **k: [])
+    monkeypatch.setattr("app.agent.tools.search", lambda *a, **k: [])       # searches find nothing
+    r = R.start(GUEST, "acme-supply", TODAY)
+    assert r["facts"]["start_date"]["value"] == "2024-03-04"
+    assert "agent read" in {e["action"] for e in _log(audit_file)}
+
+
+def test_renewal_missed_by_the_llm_is_taken_from_the_notice_sentence(world, monkeypatch):
+    world(READ, READ_AMENDMENT)
+    monkeypatch.setitem(QUOTES, "auto_renews", ("not in the contract at all", "Yes"))
+    r = R.start(GUEST, "acme-supply", TODAY)
+    assert r["facts"]["auto_renews"]["value"] is True and "auto_renews" in r["alone"]
 
 
 def test_the_agent_gets_exactly_one_reminder(world):

@@ -66,3 +66,9 @@ def test_an_incomplete_answer_file_is_an_error(tmp_path):
     path.write_text("contracts: [{id: x, notice: none}]")
     with pytest.raises(ValueError, match="needs exactly"):
         E.load_answers(path)
+
+
+def test_the_second_set_shares_no_contract_with_the_first():
+    first = {c["id"] for c in E.load_answers()}
+    second = {c["id"] for c in E.load_answers(E.ANSWERS.with_name("renewal_answers_2.yaml"))}
+    assert len(second) == 8 and not first & second

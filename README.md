@@ -225,32 +225,39 @@ document directly. It fails if anything restricted comes back, if the people who
 That is 0 leaks in 128 searches. It covers what search returns, which is all the
 model is ever shown.
 
-### The renewal agent: 7 facts from each of 10 contracts
+### The renewal agent: 7 facts from each contract
 
-The agent was built around one synthetic contract. To see how it reads others,
-it ran on both samples and on 8 real CUAD contracts, taken at even steps from
-the 37 with a renewal clause. The 70 answers and both targets were fixed before
-the first run. "Not found" is the right answer when a contract does not say.
+The agent was built around one synthetic contract, so it was tested on real CUAD
+contracts, taken at even steps from the 37 with a marked renewal clause. The
+answers and both targets were fixed before each run. "Not found" is the right
+answer when a contract does not say.
 
-| | Result | Target | |
+The first run missed the target for wrong facts. The agent got one round of
+fixes, then ran on 8 contracts neither it nor its fixes had seen:
+
+| Real contracts, 56 facts each run | First run | After the fixes, 8 new contracts | Target |
 |---|---|---|---|
-| Correct | 54 of 70 (77.1%) | at least 70% | met |
-| Wrong value | 6 of 70 (8.6%) | at most 5% | **missed** |
-| Said "not found" but it was there | 10 of 70 | none set | |
+| Correct | 40 (71.4%) | **45 (80.4%)** | at least 70% |
+| Wrong value | 6 (10.7%) | **2 (3.6%)** | at most 5% |
+| Said "not found" but it was there | 10 | 9 | none set |
 
-- **Synthetic samples 14 of 14; real contracts 40 of 56 (71%).** The samples
-  alone would have flattered it.
-- **No wrong notice deadline.** Six of the contracts have one. The agent gave
-  the right date for three and no date for the other three. One contract did
-  get a wrong end date.
-- **What went wrong:** the quotes were real, but some were about something else,
-  such as 10 days to fix a breach read as notice to stop a renewal. The check
-  proves that a quote exists, and only roughly that it is on the subject.
-- **How independent it is:** of the 47 facts the contracts do state, 34 were
-  right: 29 found by the agent alone, 5 with the fixed checklist.
+The first run also covered the two synthetic samples, 14 of 14, which made it 54
+of 70 correct and 6 wrong (8.6%). They are still 14 of 14 after the fixes.
 
-One run, 10 contracts: enough to show the weak spots, not to give a precise rate.
-`make agent-eval` repeats it in about half an hour.
+- **What was wrong:** the quotes were real, but some were about something else,
+  such as 10 days to fix a breach read as notice to stop a renewal. Now one
+  sentence has to be about the fact, hold the value, and match what the LLM said.
+- **It still misses a lot.** Many right answers are a correct "not found". Of the
+  31 facts the new contracts do state, it found 21 (68%), 19 of them without the
+  checklist. In the first run, on real contracts, it was 21 of 34 (62%).
+- **No wrong notice deadline in either run.** Of the 9 contracts that have one,
+  the agent gave the right date for 4 and no date for 5.
+- **The 2 wrong facts:** a renewal length given as the first term, and a gas
+  imbalance adjustment read as a price limit.
+
+Small samples, and different contracts in each run, so these are indications and
+not precise rates. `make agent-eval` runs the first set in about half an hour;
+the second is `eval/agent_eval.py --answers eval/renewal_answers_2.yaml`.
 
 ### Hand-written set: 24 questions plus 3 unanswerable
 
@@ -293,7 +300,7 @@ Phases 1 to 5 of 7 complete.
   - [x] Read-only tools (list, search, read a section), locked to the user's permissions
   - [x] The renewal review agent, stopping for approval
   - [x] Interface page and API access (`/reviews`)
-  - [x] Evaluation: 77% of facts correct, but 8.6% wrong against a 5% target
+  - [x] Evaluation: on 8 unseen contracts, 80% of facts correct and 3.6% wrong
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
 
@@ -407,8 +414,10 @@ answer looks wrong, because most bad answers are bad retrieval.
   many contracts ("which contracts have no liability cap?") would be answered
   from too few. That is a job for the Phase 5 agent, which is one reason scoping
   is off by default.
-- The renewal agent gets some facts wrong on real contracts (8.6% in the test
-  above). Read the quote beside each fact before relying on it.
+- The renewal agent misses about a third of the facts that real contracts state,
+  and gets a few wrong. Read the quote beside each fact before relying on it, and
+  check the contract for anything marked "not found".
+- It only reads a first term given in months or years, not one in days.
 - An amendment is recognised by its file name: "amend", and the same first two
   words as the contract.
 - The benchmark is 98 contracts. Numbers above describe that corpus, not
@@ -464,7 +473,7 @@ app/
 eval/          run_eval.py                     the evaluation harness
                questions.yaml                  hand-written set
                build_cuad_questions.py         builds questions_cuad.yaml from CUAD
-               agent_eval.py                   the renewal agent, against renewal_answers.yaml
+               agent_eval.py                   the renewal agent, against renewal_answers*.yaml
                report.sh                       every evaluation, one command
 scripts/       ingest.py
 ui/            streamlit_app.py, review_page.py

@@ -7,7 +7,8 @@ import pytest
 
 from app.agent.assess import (PolicyError, add_months, assess, business_days, load_policy,
                               shift, words)
-from app.agent.facts import BY_KEY, clause_of, dates_in, durations_in, percents_in, verify
+from app.agent.facts import (BY_KEY, clause_of, dates_in, durations_in, percents_in,
+                             renews_by_itself, verify)
 from app.config import settings
 
 RENEWAL = ("12.3 Renewal. This Agreement shall automatically renew for successive one-year terms "
@@ -56,9 +57,13 @@ def test_early_termination_notice_is_not_renewal_notice():
     assert _verify("notice", "upon one hundred eighty (180) days written notice", "180 days") is None
 
 
-def test_the_value_comes_from_the_text_not_from_the_llm():
-    assert _verify("notice", "gives ninety (90) days written notice prior to the end",
-                   "120 days")["value"] == {"n": 90, "unit": "day"}
+def test_the_text_and_the_llm_must_name_the_same_value():
+    quote = "gives ninety (90) days written notice prior to the end"
+    assert _verify("notice", quote, "120 days") is None
+    alone = "Either party may stop the renewal by ninety (90) days written notice."
+    assert _verify("notice", alone, "as stated", alone)["value"] == {"n": 90, "unit": "day"}
+    assert _verify("notice", quote, "as stated") is None        # one year or 90 days? unclear
+    assert _verify("renewal_term", "successive one-year terms", "12 months")["value"] == {"n": 1, "unit": "year"}
     two = "The fee shall increase by 3% or, for storage, increase by 5% each year."
     assert _verify("price_cap", "shall increase by 3% or, for storage, increase by 5%", "9%", two) is None
     assert _verify("price_cap", "shall increase by 3% or, for storage, increase by 5%", "5%", two)["value"] == 5
@@ -82,7 +87,8 @@ def test_yes_needs_a_renewal_sentence_and_the_word_yes():
     quote = "shall automatically renew for successive one-year terms"
     assert _verify("auto_renews", quote, "Yes")["value"] is True
     assert _verify("auto_renews", quote, "No") is None
-    assert _verify("auto_renews", "Customer may terminate upon one hundred", "Yes") is None
+    only = "12.4 Convenience. Customer may terminate upon one hundred eighty (180) days written notice."
+    assert _verify("auto_renews", "Customer may terminate upon one hundred", "Yes", only) is None
 
 
 def test_the_clause_number_comes_from_the_whole_document():
@@ -91,6 +97,81 @@ def test_the_clause_number_comes_from_the_whole_document():
     assert clause_of("Customer may terminate upon one hundred eighty (180) days written notice.", text) == "12.4"
     assert clause_of("then see it", "5.1 Fees. As Section 9.9 Says, then see it") == "5.1"
     assert clause_of("not in there", text) == ""
+
+
+@pytest.mark.parametrize("key, claimed, text", [
+    # each of these fooled the first version on a real contract
+    ("notice", "90 days", "To exercise this option, the Company must notify the Vendor no later than "
+                          "90 days prior to the expiration of the initial Term."),
+    ("notice", "10 days", "You will have ten (10) days after written notice of such default to remedy it. "
+                          "Section 9 applies following expiration of that period."),
+    ("initial_term", "30 days", "Termination following expiration of the term. You will have thirty (30) "
+                                "days after notice within which to remedy the default."),
+    ("initial_term", "3 years", "During the term of this Agreement and for three (3) years thereafter, "
+                                "each party shall keep the information secret."),
+    ("auto_renews", "Yes", "If net sales reach $50 million, this Agreement shall automatically be renewed "
+                           "for an additional term of three (3) years."),
+    ("auto_renews", "Yes", "The Company shall have the option to extend for successive terms by notice."),
+    ("term_end", "22 July 2019", "The First Additional Term shall commence on July 23, 2016 and shall "
+                                 "expire on July 22, 2019."),
+    ("start_date", "31 March 2011", "The Initial Term shall commence upon the Effective Date and shall "
+                                    "expire on March 31, 2011."),
+    ("renewal_term", "12 months", "Fees may increase for any renewal terms once in twelve (12) months."),
+])
+def test_a_real_sentence_about_something_else_proves_nothing(key, claimed, text):
+    assert _verify(key, text, claimed, text) is None
+
+
+@pytest.mark.parametrize("key, claimed, text, value", [
+    ("start_date", "1 March 2012", "THIS AGREEMENT is made as of March 14, 2012 but effective as of "
+                                   "March 1, 2012.", "2012-03-01"),
+    ("start_date", "23 July 2013", "The Term shall commence on July 23, 2013 and shall expire on July 22, "
+                                   "2016.", "2013-07-23"),
+    ("term_end", "22 July 2016", "The Term shall commence on July 23, 2013 and shall expire on July 22, "
+                                 "2016.", "2016-07-22"),
+    ("start_date", "5 May 2020", 'This Agreement, May 5, 2020 (the "Effective Date"), binds both.', "2020-05-05"),
+    ("start_date", "22 August 2025", "Order date: 22 August 2025.", "2025-08-22"),
+    ("renewal_term", "1 year", "The Parties may extend the Term for an additional year period.",
+     {"n": 1, "unit": "year"}),
+    ("renewal_term", "4 years", "It will automatically renew, upon the same terms, for an additional four "
+                                "(4) -year period.", {"n": 4, "unit": "year"}),
+    ("initial_term", "2 years", "Unless ended under Section 10.2 [Termination for Breach], it shall remain "
+                                "effective for two (2) years.", {"n": 2, "unit": "year"}),
+])
+def test_the_right_sentence_is_still_accepted(key, claimed, text, value):
+    assert _verify(key, text, claimed, text)["value"] == value
+
+
+def test_the_right_value_with_an_invented_quote_proves_nothing():
+    assert _verify("notice", "this sentence is not in the contract", "90 days") is None
+
+
+def test_two_half_right_sentences_prove_nothing():
+    text = "Either party may stop the renewal by written notice. Invoices are paid within thirty (30) days."
+    assert _verify("notice", text, "30 days", text) is None
+
+
+def test_the_llm_must_name_the_value_when_it_quotes_the_sentence_next_door():
+    text = "Headings are for convenience only. Either party may stop the renewal by ninety (90) days notice."
+    assert _verify("notice", "Headings are for convenience only", "as stated", text) is None
+
+
+def test_a_lone_value_does_not_overrule_the_llm():
+    text = "Either party may stop the renewal by ninety (90) days written notice."
+    assert _verify("notice", text, "120 days", text) is None
+
+
+def test_payment_days_are_not_the_length_of_the_term():
+    text = "During the term, invoices are due within thirty (30) days."
+    assert _verify("initial_term", text, "30 days", text) is None
+
+
+def test_renewal_is_proved_by_a_sentence_already_proved_for_the_notice():
+    notice = _verify("notice", "gives ninety (90) days written notice prior to the end", "90 days")
+    proof = renews_by_itself({"notice": notice})
+    assert proof["value"] is True and proof["quote"] == notice["quote"]
+    assert notice["value"] == {"n": 90, "unit": "day"}
+    assert renews_by_itself({"renewal_term": {"quote": "They may extend it for one (1) year."}}) is None
 
 
 # --- dates -------------------------------------------------------------------

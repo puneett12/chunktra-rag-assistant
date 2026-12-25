@@ -1,0 +1,79 @@
+# A second, fresh set for eval/agent_eval.py, written down BEFORE the agent ran.
+#
+# The agent was corrected after its mistakes on renewal_answers.yaml, so those
+# contracts can no longer test it fairly. These 8 are taken at even steps from the
+# 29 CUAD contracts with a marked renewal clause that the first set did not use.
+# The meaning of each answer is explained in renewal_answers.yaml.
+
+contracts:
+  - id: ArcaUsTreasuryFund_20200207_N-2_EX-99.K5_11971930_EX-99.K5_Development Agreement
+    start_date: none                                # a blank form: "[___], 2020"
+    term_end: none
+    initial_term: [2 years, "continue in effect for two years from the date hereof"]
+    auto_renews: none                               # only if the board approves it every year
+    renewal_term: [1 year, "successive annual periods"]
+    notice: none                                    # 60 days is to end it at any time
+    price_cap: none
+
+  - id: EmeraldHealthBioceuticalsInc_20200218_1-A_EX1A-6 MAT CTRCT_11987205_EX1A-6 MAT CTRCT_Development Agreement
+    start_date: [2016-09-01, "entered into this 1st day of September 2016"]
+    term_end: [2018-12-31, "from the Effective Date until December 31, 2018"]    # the part that renews
+    initial_term: [10 years, "this Agreement shall remain in effect for ten years"]
+    auto_renews: [yes, "shall be automatically renewed for successive two-year terms"]
+    renewal_term: [2 years, "successive two-year terms"]
+    notice: [90 days, "at least ninety (90) days prior to the end of the initial Services Term"]
+    price_cap: none
+
+  - id: LegacyEducationAllianceInc_20141110_8-K_EX-10.9_8828866_EX-10.9_Endorsement Agreement
+    start_date: [2013-01-01, "means: 1st January 2013"]
+    term_end: [2013-12-31, "January 2013 to 315t December 2013"]     # "31st", garbled by the scan
+    initial_term: none
+    auto_renews: none                               # only by mutual agreement
+    renewal_term: [24 months, "shall extend for a period of twenty four (24) months"]   # as the lawyers marked it
+    notice: none
+    price_cap: none
+
+  - id: MphaseTechnologiesInc_20030911_10-K_EX-10.15_1560667_EX-10.15_Co-Branding Agreement
+    start_date: [2003-01-21, "made this 21st day of January 2003"]
+    term_end: none
+    initial_term: [1 year, "continue for a term of one (1) year"]
+    auto_renews: none                               # a right, with the other side's consent
+    renewal_term: [1 year, "annually renew this agreement for a period of one year"]
+    notice: none                                    # 30 days is to end it at any time
+    price_cap: none
+
+  - id: NETGEAR,INC_04_21_2003-EX-10.16-DISTRIBUTOR AGREEMENT
+    start_date: [1996-03-01, "Effective Date: March 1, 1996"]
+    term_end: none
+    initial_term: [1 year, "in effect for one year from the Effective Date"]
+    auto_renews: [yes, "will automatically renew for successive one (1) year periods"]
+    renewal_term: [1 year, "successive one (1) year periods"]
+    notice: none                                    # 90 days is to cancel at any time
+    price_cap: none
+
+  - id: PenntexMidstreamPartnersLp_20150416_S-1A_EX-10.4_9042833_EX-10.4_Transportation Agreement
+    start_date: [2015-04-14, "entered into on the 14th day of April, 2015"]
+    term_end: none
+    initial_term: [15 years, "until the end of the fifteenth (15th) Contract Year"]
+    auto_renews: [yes, "shall continue in full force and effect thereafter until terminated by either Party"]
+    renewal_term: none                              # it simply continues
+    notice: [30 days, "thirty (30) calendar days"]
+    price_cap: none                                 # the 10% is a gas imbalance adjustment
+
+  - id: RitterPharmaceuticalsInc_20200313_S-4A_EX-10.54_12055220_EX-10.54_Development Agreement
+    start_date: [2016-05-01, "entered into as of May 1, 2016"]
+    term_end: none
+    initial_term: [5 years, "continue for a period of five (5) years"]
+    auto_renews: [yes, "shall be automatically extended at the end of the initial term"]
+    renewal_term: [1 year, "an additional one (1) year period"]
+    notice: [6 months, "not less than six (6) months before the end of the then in effect term"]
+    price_cap: none
+
+  - id: UsioInc_20040428_SB-2_EX-10.11_1723988_EX-10.11_Affiliate Agreement 2
+    start_date: none                                # a blank form
+    term_end: none
+    initial_term: [180 days, "one hundred eighty days (180)"]        # 3 years only if approval is refused
+    auto_renews: [yes, "will automatically renew for successive one-year terms"]
+    renewal_term: [1 year, "successive one-year terms"]
+    notice: [30 days, "30 days written notice that this Agreement will not be renewed"]
+    price_cap: none

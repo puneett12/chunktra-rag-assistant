@@ -14,6 +14,7 @@ Takes 20 to 40 minutes. Reviews, drafts and the audit log go to a temporary
 folder. The email is not written, because it is not scored.
 
   .venv/bin/python eval/agent_eval.py                     run and score
+  .venv/bin/python eval/agent_eval.py --answers eval/renewal_answers_2.yaml    the fresh set
   .venv/bin/python eval/agent_eval.py --only neon         contracts whose id contains this
   .venv/bin/python eval/agent_eval.py --score FILE.json   score an earlier run again
 """
@@ -162,10 +163,11 @@ def run_all(contracts: list[dict], user, out: Path) -> dict[str, dict]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="")
+    ap.add_argument("--answers", type=Path, default=ANSWERS)
     ap.add_argument("--score", type=Path)
     a = ap.parse_args()
     user = find_user(load_users(settings.users_path), None)
-    contracts = [c for c in load_answers() if a.only.lower() in c["id"].lower()]
+    contracts = [c for c in load_answers(a.answers) if a.only.lower() in c["id"].lower()]
     if a.score:
         runs = json.loads(a.score.read_text(encoding="utf-8"))
         contracts = [c for c in contracts if c["id"] in runs]

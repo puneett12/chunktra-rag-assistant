@@ -2,9 +2,9 @@
 
 The LLM points at a quote. Python decides whether to believe it:
   1. the quote is word for word in a passage the agent actually read,
-  2. the sentence is about the right thing (a notice period that stops a
-     RENEWAL, not one that ends the contract early),
-  3. the value is read out of the quote by code, not taken from the LLM.
+  2. one single sentence there is about the right thing (a notice period that
+     stops a RENEWAL, not one that ends the contract early or cures a breach),
+  3. code reads the value out of that sentence, and the LLM named the same one.
 Anything that fails is "not found". A gap is safer than a wrong date.
 """
 
@@ -28,31 +28,43 @@ class Fact:
     label: str
     question: str
     kind: str        # date, duration, percent or yes
-    about: str       # the sentence holding the quote must match this
+    about: str       # the sentence holding the value must match this
     query: str       # what the checklist searches for if the agent found nothing
+    never: str = r"(?!)"    # and must not match this (the default matches nothing)
     amendable: bool = True
 
 
+_START = r"effective|dated|as of|commenc|order date|entered into|\bmade\b|begin|start"
+_END = r"expir|\bend(s|ing)?\b|until|through|terminat"
+
 FACTS = [
     Fact("start_date", "Start date", "On what calendar date did the agreement start?", "date",
-         r"effective|dated|as of|commenc|order date|entered into|made (on|this)",
-         "effective date, commencement date of the agreement", amendable=False),
+         _START, "effective date, commencement date of the agreement",
+         never=r"(additional|renewal|extended|extension) (term|period) (shall|will)", amendable=False),
     Fact("term_end", "Term ends", "On what calendar date does the current or initial term end?",
-         "date", r"expir|\bends?\b|ending|until|through|terminat",
-         "initial term expires on, term of agreement end date"),
-    Fact("initial_term", "First term", "How long is the initial term?", "duration",
-         r"\bterm\b|period|continue", "initial term, duration of the agreement", amendable=False),
+         "date", _END, "initial term expires on, term of agreement end date",
+         never=r"(additional|renewal|extended|extension) (term|period) (shall|will)"),
+    Fact("initial_term", "First term", "How long is the initial term?", "term",
+         r"\bterm\b|continue|remain|for a period of|expires|effective until",
+         "initial term, duration of the agreement",
+         # duties that outlive the contract have lengths of their own
+         never=r"\bcure\b|remedy|(months?|years?) (thereafter|(after|following) (the )?"
+               r"(expiration|termination))", amendable=False),
+    # an option to extend, or a renewal that depends on sales, is not automatic
     Fact("auto_renews", "Renews automatically", "Does the agreement renew automatically "
          "unless a party gives notice?", "yes",
-         r"(automatic\w*|successive|unless)[\s\S]*(renew|extend)|(renew|extend)[\s\S]*(automatic|successive|unless)",
-         "automatically renew for successive terms unless notice"),
-    Fact("renewal_term", "Each renewal lasts", "How long is each renewal term?", "duration",
-         r"successive|(renew|extend)\w*( \w+)? for|renewal (term|period)s? (of|shall be|is)",
-         "renewal term, successive periods"),
+         r"(?=[\s\S]*(automatic|successive))(?=[\s\S]*(renew|extend))"
+         r"(?=[\s\S]*(unless|until|fails? to|notice|notif))",
+         "automatically renew for successive terms unless notice",
+         never=r"\boption\b|mutual(ly)? (agree|consent)|not (automatically )?(renew|extend)"),
+    Fact("renewal_term", "Each renewal lasts", "How long is each renewal term?", "term",
+         r"(renew|extend|additional|successive)[\s\S]*\b(for|terms?|periods?)\b",
+         "renewal term, successive periods", never=r"increas|\bfees?\b|\bprice"),
     Fact("notice", "Notice to stop renewal", "How much notice must a party give to stop the "
          "agreement from renewing?", "duration",
          r"(notice|notif)[\s\S]*(renew|end of|expir)|(renew|extend)[\s\S]*(notice|notif)",
-         "written notice of non-renewal before the end of the term"),
+         "written notice of non-renewal before the end of the term",
+         never=r"\boption\b|exercise|\bcure\b|remedy|default|breach|increas"),
     Fact("price_cap", "Price increase limit", "What is the maximum percentage by which fees may "
          "increase at renewal?", "percent", r"increas|escalat",
          "annual fees increase upon renewal, maximum percent"),
@@ -62,20 +74,40 @@ BY_KEY = {f.key: f for f in FACTS}
 
 # --- reading values out of text ----------------------------------------------
 
-def dates_in(text: str) -> list[date]:
+def _dates_at(text: str) -> list[tuple[int, date]]:
+    """(position, date) of every calendar date."""
     names = "|".join(MONTHS)
-    found = []
-    for d, m, y in re.findall(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: day of)?,? ({names}),? (\d{{4}})\b",
-                              text, re.I):
-        found.append((y, MONTHS[m.lower()], d))
-    for m, d, y in re.findall(rf"\b({names}) (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})\b", text, re.I):
-        found.append((y, MONTHS[m.lower()], d))
+    found = [(m.start(), m[3], m[2], m[1]) for m in re.finditer(
+        rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: day of)?,? ({names}),? (\d{{4}})\b", text, re.I)]
+    found += [(m.start(), m[3], m[1], m[2]) for m in re.finditer(
+        rf"\b({names}) (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})\b", text, re.I)]
     out = []
-    for y, m, d in found:
+    for at, y, m, d in found:
         try:
-            out.append(date(int(y), int(m), int(d)))
+            out.append((at, date(int(y), MONTHS[m.lower()], int(d))))
         except ValueError:
             pass    # 31 February: not a date
+    return out
+
+
+def dates_in(text: str) -> list[date]:
+    return [d for _, d in _dates_at(text)]
+
+
+def _dates_for(key: str, text: str) -> list[date]:
+    """Only the dates that start (or end) something.
+
+    "shall commence on X and shall expire on Y": the nearest such word before a
+    date says which it is. With none before it, look just after: "X (the
+    "Effective Date")".
+    """
+    mine, other = (_START, _END) if key == "start_date" else (_END, _START)
+    out = []
+    for at, d in _dates_at(text):
+        last = lambda p: max((m.end() for m in re.finditer(p, text[:at], re.I)), default=-1)  # noqa: E731
+        a, b = last(mine), last(other)
+        if a > b or (a == b == -1 and re.search(mine, text[at:at + 50], re.I)):
+            out.append(d)
     return out
 
 
@@ -87,6 +119,8 @@ def durations_in(text: str) -> list[dict]:
     for digits, word, business, unit in re.findall(pattern, text, re.I):
         n = int(digits) if digits else _WORDS[word.lower()]
         out.append({"n": n, "unit": ("business " if business else "") + unit.lower()})
+    # "for an additional year"
+    out += [{"n": 1, "unit": u.lower()} for u in re.findall(r"\ban? additional (month|year)\b", text, re.I)]
     return out
 
 
@@ -103,20 +137,12 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", " ", text.translate(_FOLD)).strip()
 
 
-def _sentence(text: str, start: int, end: int) -> str:
-    """Widen a quote to the whole sentence it came from."""
-    stops = [m.end() for m in re.finditer(r"[.;:]\s", text)]
-    left = max((s for s in stops if s <= start), default=0)
-    right = min((s for s in stops if s >= end), default=len(text))
-    return text[left:right].strip()
-
-
 def verify(fact: Fact, quote: str, claimed: str, passages: list[dict]) -> dict | None:
     """The fact with its evidence, or None if it cannot be proved.
 
-    The LLM often quotes the sentence next to the right one. Then the rest of
-    the same passage may prove its answer, but only word for word: the right
-    kind of sentence, holding exactly the value the LLM gave.
+    The LLM often quotes the sentence next to the right one, so the sentences of
+    the quote are tried first and then the rest of that passage. Every one has
+    to pass the same test on its own: two half-right sentences prove nothing.
     """
     needle = flat(quote).strip(' ."')
     if len(needle) < 12:
@@ -126,20 +152,44 @@ def verify(fact: Fact, quote: str, claimed: str, passages: list[dict]) -> dict |
         at = text.lower().find(needle.lower())
         if at < 0:
             continue
-        sentence = _sentence(text, at, at + len(needle))
-        value = None
-        if re.search(fact.about, sentence, re.I):
-            value = _value(fact.kind, sentence, needle, claimed)
-        elif fact.kind != "yes":
-            for other in re.split(r"(?<=[.;:])\s", text):
-                if re.search(fact.about, other, re.I):
-                    match = [v for v in _READ[fact.kind](claimed) if v in _READ[fact.kind](other)]
-                    if match:
-                        sentence, value = other, _plain(match[0])
-                        break
-        if value is not None:
-            return {"value": value, "quote": sentence, "doc_id": p["doc_id"],
-                    "section": p["section"]}
+        near, far, pos = [], [], 0
+        for sentence in re.split(r"(?<=[.;])\s", text):
+            end = pos + len(sentence)
+            (near if pos < at + len(needle) and end > at else far).append(sentence)
+            pos = end + 1
+        for sentence in near + far:
+            value = _value(fact, sentence, claimed, sure=sentence in near)
+            if value is not None:
+                return {"value": value, "quote": sentence, "doc_id": p["doc_id"],
+                        "section": p["section"]}
+    return None
+
+
+def _value(fact: Fact, sentence: str, claimed: str, sure: bool = True):
+    """The value this one sentence proves, if it is the one the LLM named."""
+    if not re.search(fact.about, sentence, re.I) or re.search(fact.never, sentence, re.I):
+        return None
+    if fact.kind == "yes":
+        return True if claimed.strip().lower().startswith("yes") else None
+    read = {"date": dates_in, "percent": percents_in}.get(fact.kind, durations_in)
+    options = _dates_for(fact.key, sentence) if fact.kind == "date" else read(sentence)
+    if fact.kind == "term":     # a contract's term is months or years; days are something else
+        options = [v for v in options if v["unit"] in ("month", "year")]
+    said = [_same(v) for v in read(claimed)]
+    for v in options:
+        if _same(v) in said:
+            return _plain(v)
+    # the LLM named no value we can read: accept the only one in its own quote
+    if sure and not said and len({str(_same(v)) for v in options}) == 1:
+        return _plain(options[0])
+    return None
+
+
+def renews_by_itself(facts: dict[str, dict]) -> dict | None:
+    """Proof of automatic renewal inside a sentence already proved for another fact."""
+    for key in ("notice", "renewal_term"):
+        if key in facts and _value(BY_KEY["auto_renews"], facts[key]["quote"], "yes"):
+            return {**facts[key], "value": True}
     return None
 
 
@@ -157,22 +207,12 @@ def clause_of(sentence: str, document: str) -> str:
     return numbers[-1] if numbers else ""
 
 
-_READ = {"date": dates_in, "duration": durations_in, "percent": percents_in}
+def _same(value):
+    """12 months and 1 year are the same length."""
+    if isinstance(value, dict) and value["unit"] == "year":
+        return {"n": value["n"] * 12, "unit": "month"}
+    return value
 
 
 def _plain(value):
     return value.isoformat() if isinstance(value, date) else value
-
-
-def _value(kind: str, sentence: str, quote: str, claimed: str):
-    if kind == "yes":
-        return True if claimed.strip().lower().startswith("yes") else None
-    read = _READ[kind]
-    # the quote itself first; the LLM may have trimmed it, so then the sentence
-    for source in (quote, sentence):
-        options = read(source)
-        wanted = [v for v in read(claimed) if v in options]
-        unique = [v for i, v in enumerate(options) if v not in options[:i]]
-        if wanted or len(unique) == 1:
-            return _plain(wanted[0] if wanted else unique[0])
-    return None    # several candidates and the LLM's answer is none of them
