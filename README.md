@@ -17,7 +17,12 @@ Runs entirely on a laptop. No API keys, no per-query cost.
   [76.8% of 392 questions](#benchmark-cuad-392-questions-over-98-real-contracts)
   on real contracts, against answers marked by lawyers.
 
-![The Ask page: one question box, with example questions about the sample contracts](docs/ask-page.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Chunktra" width="420">
+  </picture>
+</p>
 
 ---
 
@@ -709,7 +714,7 @@ web/           src/app, src/components, src/lib    the website; asks the API for
                tests/
 ui/            streamlit_app.py, review_page.py    the simpler page
 tests/                                             Python tests
-docs/          architecture.svg and the screenshots
+docs/          architecture.svg, the logo and the screenshots
 .github/       workflows/tests.yml                 tests on every push
 Dockerfile, docker-compose.yml                     the Streamlit page and API in containers
 data/access.yaml                                   who may see which document
