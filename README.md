@@ -8,7 +8,16 @@ don't cover this."
 
 Runs entirely on a laptop. No API keys, no per-query cost.
 
-![Architecture](docs/architecture.svg)
+- **Answers with proof.** Every answer links to the passage it came from.
+- **Permissions inside the search.** People only get answers from documents they
+  may read: [0 leaks in 128 searches](#permissions-proving-nothing-leaks).
+- **An agent that stops for approval.** It reviews a contract for renewal, works
+  out the notice deadline and drafts the emails. A person decides on each one.
+- **Measured, not claimed.** The right clause reaches the top 5 for
+  [76.8% of 392 questions](#benchmark-cuad-392-questions-over-98-real-contracts)
+  on real contracts, against answers marked by lawyers.
+
+![The Ask page: one question box, with example questions about the sample contracts](docs/ask-page.png)
 
 ---
 
@@ -60,12 +69,28 @@ approval, rather than by hand.
 - **It is not legal advice.** It locates and quotes what a document says.
   Deciding what to do about it is a person's job.
 - **It cannot read what it cannot parse.** Scanned, image-only contracts are not
-  OCR'd yet, so they index as empty.
+  OCR'd yet, so nothing in them can be found.
 - **It does not resolve contradictions.** If three versions of a policy disagree,
   it faithfully surfaces whichever it retrieves. RAG makes conflicting documents
   visible rather than fixing them.
-- **It does not decide.** The agent drafts, schedules and flags. Anything
-  irreversible waits for a human.
+- **It does not decide.** The agent finds facts, flags problems and writes
+  drafts. Nothing is saved until a person approves it, and nothing is ever sent.
+
+---
+
+## The website
+
+| Page | What it does |
+|---|---|
+| **Ask** | Ask a question and read the answer. Click a citation to see the passage beside it, with the closest sentence marked |
+| **Renewal review** | Pick a contract, watch the agent's steps live, see the quote behind each fact, then approve, edit or reject every draft |
+| **Documents** | Search the documents you may see, and ask about one or review it |
+| **Settings** | Your profile, search preferences and usage. Admins also manage people's access. Plans and Billing are labelled samples |
+
+Log in with an email address or, once set up, with Google. Without login, an
+"Acting as" menu switches between four demo users, so the same question can be
+asked as a guest and as a board member. It works in light and dark mode and on a
+phone.
 
 ---
 
@@ -142,6 +167,28 @@ at 1.5 seconds or less. No setting met both halves, so the default stays at 30,
 the only one inside the latency limit. That is a trade, not a free choice: 100
 candidates answers 32 more questions at 2.9× the time. Set `CANDIDATES=100` in
 `.env` to prefer accuracy.
+
+### Everyday wording: a known weakness
+
+People ask whether liability is "capped"; contracts say "limitation of
+liability". Another 100 questions ask about 5 clause types in everyday words, 20
+each, with the wordings fixed before the run:
+
+| Clause type | Recall@5 |
+|---|---|
+| Assignment | 13 / 20 |
+| Audit rights | 13 / 20 |
+| Liability cap | 10 / 20 |
+| Renewal | 10 / 20 |
+| Termination for convenience | 10 / 20 |
+| **All** | **56 / 100** |
+
+All 44 misses found the right contract but the wrong passage. Asking for the
+"limitation of liability" instead of a "cap" fixed 10 of the 24 liability misses
+in the main CUAD set and broke none, so the wording is a real cause. A small
+glossary that adds the contract's terms to a question is built
+(`data/glossary.yaml`) but **not yet measured, so it is off** (`GLOSSARY=false`).
+This set was run before the exact vector search described below.
 
 ### Two-stage retrieval: working out the contract
 
@@ -330,18 +377,30 @@ make install
 cp .env.example .env
 cp data/samples/*.txt data/raw/
 make ingest
-make ui
 ```
 
-Then ask: *"What is the notice period for terminating the master services
-agreement?"*
+Then start the API and the website, each in its own terminal (the website needs
+Node.js 22+):
+
+```bash
+make api
+```
+
+```bash
+make web
+```
+
+Open `localhost:3000` and ask: *"How much notice stops the ABC Company agreement
+from renewing?"* The first question is slower, because the models have to load.
+
+No Node.js? `make ui` starts a simpler Streamlit page that needs only Python.
 
 | Command | Does |
 |---|---|
 | `make ingest` | Rebuild both indexes from `data/raw/` |
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
 | `make web` | The website at `localhost:3000` (needs Node.js 22+, and `make api` running) |
-| `make ui` | Streamlit interface |
+| `make ui` | The simpler Streamlit page, instead of the two above |
 | `make access EMAIL=<email> ROLE=<role>` | With login on: give an account `guest`, `hr`, `board` or `admin` access |
 | `make accounts` | List the accounts and their access |
 | `make eval` | Measure retrieval accuracy |
@@ -407,7 +466,8 @@ docker compose run --rm api python scripts/ingest.py
 docker compose up
 ```
 
-The page is on `localhost:8501` and the API on `localhost:8001`, for this
+This runs the Streamlit page and the API, not the website. The page is on
+`localhost:8501` and the API on `localhost:8001`, for this
 computer only. The first start also downloads the two search models.
 
 - **Nothing private is in the image.** It holds the code; documents, index and
@@ -428,7 +488,7 @@ clause annotations, which makes building a larger evaluation set much easier.
 
 ## How it works
 
-Three decisions worth explaining, because that's where the engineering is:
+Four decisions worth explaining, because that's where the engineering is:
 
 **Structure-aware chunking.** Documents split on paragraph and numbered-clause
 boundaries before being packed to a size budget, rather than cut at a fixed
@@ -452,7 +512,23 @@ slots and leave a permitted user with too few results. The model only ever sees
 passages the user may read. See `app/ingestion/access.py` and
 `app/retrieval/store.py`.
 
-The [wiki](../../wiki) covers all of this in depth.
+**An agent that is free to look, not to act.** The LLM chooses what to search
+and read, for up to 10 steps, with three read-only tools locked to the user's
+permissions. Then ordinary Python takes over:
+
+1. A checklist searches for any fact still missing.
+2. Each fact must be proved by one sentence in a document it read, or it is
+   marked "not found".
+3. Python works out the dates and compares the terms with the limits in
+   `data/renewal_policy.yaml`.
+4. The LLM writes the drafts, and the agent stops until a person approves, edits
+   or rejects each one.
+5. Approved drafts are saved in `data/outbox/`, and every decision is logged.
+
+See `app/agent/review.py` and `app/agent/facts.py`.
+
+The [wiki](../../wiki) has more background, and
+[docs/architecture.svg](docs/architecture.svg) shows how the parts fit together.
 
 ---
 
@@ -467,8 +543,23 @@ curl -X POST localhost:8001/ask \
 Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
 `hr`, `board` or `admin`), while login is off. No header means guest; an unknown user gets a 401.
 
-`GET /users` lists the demo users, and `GET /documents` what the current one may
-see.
+With login on, requests need the session cookie from `POST /auth/login` instead.
+
+| Request | Does |
+|---|---|
+| `POST /ask` | Answers a question, with its sources |
+| `POST /search` | Finds passages, with no LLM |
+| `GET /documents` | Lists what the current user may see |
+| `GET /users` | Lists the demo users (none with login on) |
+| `GET /usage` | Counts your own questions and reviews for the last 30 days |
+| `POST /reviews` | Starts a renewal review in the background |
+| `GET /reviews`, `GET /reviews/{id}` | Lists your reviews, or shows one |
+| `POST /reviews/{id}/decision` | Approves, edits or rejects its drafts |
+| `/auth/...` | Sign up, log in and out, your account, and people (admins only) |
+| `GET /health` | Says whether the app is ready |
+
+The full list, with every field, is at `localhost:8001/docs`. One review runs at a
+time, because a laptop runs one LLM; a second request gets a 409.
 
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
@@ -494,8 +585,10 @@ unexpected error is a 500 with a reference number. Its details go to
 
 ## Limitations
 
-- Scanned PDFs are not OCR'd — image-only documents index as empty. None of
-  the CUAD contracts used here need it, so OCR is deprioritised.
+- Scanned PDFs are not OCR'd. Ingest skips an image-only document without a
+  warning, so check the document count it prints. None of the CUAD contracts used
+  here need OCR, so it is deprioritised.
+- There is no fixed size limit, but the longest contract tested is 96 pages.
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
@@ -503,9 +596,11 @@ unexpected error is a 500 with a reference number. Its details go to
   whatever user the caller names. Turn login on before anyone else can reach it.
 - Email addresses are not verified, because that needs an email service. Check
   who somebody is before giving them more access. For the same reason there is
-  no "forgot password" yet.
-- The audit log (`data/audit/audit.jsonl`, ignored by git) records document
-  names, never passages or answers. Questions can still be sensitive, it is a
+  no "forgot password" email: an admin resets it.
+- Google sign-in has been tested with simulated replies, not a real account.
+- The audit log (`data/audit/audit.jsonl`, ignored by git) records questions,
+  document names, and the email address of anyone whose access is changed, never
+  passages or answers. Questions can still be sensitive, it is a
   plain file that its owner can edit, and it grows until someone rotates it.
 - The error log (`data/logs/errors.log`, ignored by git) can quote document text,
   so treat it like the documents themselves.
@@ -515,8 +610,7 @@ unexpected error is a 500 with a reference number. Its details go to
 - Sample documents in `data/samples/` are synthetic, written for testing.
 - Stage-1 scoping narrows each question to 3 contracts, so a question across
   many contracts ("which contracts have no liability cap?") would be answered
-  from too few. That is a job for the Phase 5 agent, which is one reason scoping
-  is off by default.
+  from too few. Nothing here answers that kind of question well yet.
 - The renewal agent misses about a third of the facts that real contracts state,
   and gets a few wrong. Read the quote beside each fact before relying on it, and
   check the contract for anything marked "not found".
@@ -530,8 +624,8 @@ unexpected error is a 500 with a reference number. Its details go to
 
 ## Tools and languages
 
-**Python 3.11+** throughout. No JavaScript — the
-interface renders from Python via Streamlit.
+**Python 3.11+** for search, permissions, the agent and the API. **TypeScript**
+for the website, which is built as plain files, so Python stays the only server.
 
 | Layer | Tool |
 |---|---|
@@ -542,10 +636,12 @@ interface renders from Python via Streamlit.
 | Keyword search | rank-bm25 |
 | Reranking | `bge-reranker-base` cross-encoder |
 | Generation | Ollama — `qwen2.5:7b-instruct` |
-| Users, access rules, audit log | YAML and JSON Lines files, no database |
+| Agent | LangGraph · LangChain tools |
+| Demo users, access rules, audit log | YAML and JSON Lines files |
+| Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
-| First interface | Streamlit |
-| Testing | pytest · custom evaluation harness |
+| Simpler interface | Streamlit |
+| Testing | pytest (439 tests) · Vitest (67 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 
@@ -569,25 +665,32 @@ Issues and suggestions welcome.
 
 ```
 app/
-  ingestion/   parse.py, chunk.py, access.py   document → labelled chunks
-  retrieval/   embed.py, store.py, search.py   hybrid search + rerank
-  generation/  llm.py, answer.py               grounded prompting
-  agent/       tools.py, review.py             read-only tools; the loop and its approval stop
-               facts.py, assess.py, progress.py  evidence checks; dates and policy; saved reviews
-  main.py, users.py                            FastAPI endpoints, demo users
-eval/          run_eval.py                     the evaluation harness
-               questions.yaml                  hand-written set
-               build_cuad_questions.py         builds questions_cuad.yaml from CUAD
-               agent_eval.py                   the renewal agent, against renewal_answers*.yaml
-               report.sh                       every evaluation, one command
+  ingestion/   parse.py, chunk.py, access.py       document → labelled chunks
+  retrieval/   embed.py, store.py, search.py       hybrid search + rerank
+               glossary.py                         everyday words → contract terms (off)
+  generation/  llm.py, answer.py, cache.py         grounded prompting, repeated questions
+  agent/       tools.py, review.py                 read-only tools; the loop and its approval stop
+               facts.py, assess.py, progress.py    evidence checks; dates and policy; saved reviews
+  main.py                                          the API
+  accounts.py, auth.py, google.py, users.py        login, access and demo users
+  audit.py, errors.py, health.py, config.py        logs, health check, settings
+eval/          run_eval.py                         the evaluation harness
+               questions*.yaml                     hand-written, CUAD, everyday, restricted
+               build_*_questions.py                build the CUAD and everyday sets
+               leak_check.py                       restricted documents, every user and search mode
+               agent_eval.py                       the renewal agent, against renewal_answers*.yaml
+               report.sh                           every evaluation, one command
 scripts/       ingest.py
-web/           src/app, src/components, src/lib  the website; asks the API for everything
-ui/            streamlit_app.py, review_page.py
-tests/
-docs/          architecture.svg
-Dockerfile, docker-compose.yml                 the same app in containers
-data/access.yaml                               who may see which document
-data/users.yaml                                demo users and what each may see
+web/           src/app, src/components, src/lib    the website; asks the API for everything
+               tests/
+ui/            streamlit_app.py, review_page.py    the simpler page
+tests/                                             Python tests
+docs/          architecture.svg, ask-page.png
+.github/       workflows/tests.yml                 tests on every push
+Dockerfile, docker-compose.yml                     the Streamlit page and API in containers
+data/access.yaml                                   who may see which document
+data/users.yaml                                    demo users, and the kinds of access
+data/renewal_policy.yaml                           the limits the agent checks against
 data/samples/  six synthetic documents (four public, two restricted)
 ```
 
