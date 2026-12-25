@@ -225,6 +225,33 @@ document directly. It fails if anything restricted comes back, if the people who
 That is 0 leaks in 128 searches. It covers what search returns, which is all the
 model is ever shown.
 
+### The renewal agent: 7 facts from each of 10 contracts
+
+The agent was built around one synthetic contract. To see how it reads others,
+it ran on both samples and on 8 real CUAD contracts, taken at even steps from
+the 37 with a renewal clause. The 70 answers and both targets were fixed before
+the first run. "Not found" is the right answer when a contract does not say.
+
+| | Result | Target | |
+|---|---|---|---|
+| Correct | 54 of 70 (77.1%) | at least 70% | met |
+| Wrong value | 6 of 70 (8.6%) | at most 5% | **missed** |
+| Said "not found" but it was there | 10 of 70 | none set | |
+
+- **Synthetic samples 14 of 14; real contracts 40 of 56 (71%).** The samples
+  alone would have flattered it.
+- **No wrong notice deadline.** Six of the contracts have one. The agent gave
+  the right date for three and no date for the other three. One contract did
+  get a wrong end date.
+- **What went wrong:** the quotes were real, but some were about something else,
+  such as 10 days to fix a breach read as notice to stop a renewal. The check
+  proves that a quote exists, and only roughly that it is on the subject.
+- **How independent it is:** of the 47 facts the contracts do state, 34 were
+  right: 29 found by the agent alone, 5 with the fixed checklist.
+
+One run, 10 contracts: enough to show the weak spots, not to give a precise rate.
+`make agent-eval` repeats it in about half an hour.
+
 ### Hand-written set: 24 questions plus 3 unanswerable
 
 | Change | Recall@5 | MRR |
@@ -244,7 +271,7 @@ Run everything in one go with `make report` (about 40 minutes, results saved to
 
 ## Status
 
-Phases 1 to 4 of 7 complete.
+Phases 1 to 5 of 7 complete.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
@@ -262,11 +289,11 @@ Phases 1 to 4 of 7 complete.
   - [x] Demo users and an "acting as" picker in the interface
   - [x] Leak check in the evaluation report
   - [x] Audit log: who asked what, and which documents they were shown
-- [ ] **Phase 5**: Autonomous agent with approval gates
+- [x] **Phase 5**: Autonomous agent with approval gates
   - [x] Read-only tools (list, search, read a section), locked to the user's permissions
   - [x] The renewal review agent, stopping for approval
   - [x] Interface page and API access (`/reviews`)
-  - [ ] Evaluation: facts and dates found
+  - [x] Evaluation: 77% of facts correct, but 8.6% wrong against a 5% target
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
 
@@ -297,6 +324,7 @@ agreement?"*
 | `make ui` | Streamlit interface |
 | `make eval` | Measure retrieval accuracy |
 | `make review DOC=<document id>` | Review a contract for renewal, then approve or reject the drafts (add `AS=board` to act as another user) |
+| `make agent-eval` | Test the renewal agent on 10 contracts (about half an hour) |
 | `make leaks` | Check that restricted documents never reach the wrong user |
 | `make report` | Run every evaluation and save the results |
 | `make test` | Unit tests |
@@ -379,6 +407,10 @@ answer looks wrong, because most bad answers are bad retrieval.
   many contracts ("which contracts have no liability cap?") would be answered
   from too few. That is a job for the Phase 5 agent, which is one reason scoping
   is off by default.
+- The renewal agent gets some facts wrong on real contracts (8.6% in the test
+  above). Read the quote beside each fact before relying on it.
+- An amendment is recognised by its file name: "amend", and the same first two
+  words as the contract.
 - The benchmark is 98 contracts. Numbers above describe that corpus, not
   behaviour at much larger scale.
 
@@ -432,6 +464,7 @@ app/
 eval/          run_eval.py                     the evaluation harness
                questions.yaml                  hand-written set
                build_cuad_questions.py         builds questions_cuad.yaml from CUAD
+               agent_eval.py                   the renewal agent, against renewal_answers.yaml
                report.sh                       every evaluation, one command
 scripts/       ingest.py
 ui/            streamlit_app.py, review_page.py

@@ -1,4 +1,4 @@
-.PHONY: install ingest api ui eval leaks review report test clean
+.PHONY: install ingest api ui eval leaks review agent-eval report test clean
 
 install:
 	python3 -m venv .venv
@@ -21,6 +21,9 @@ eval:
 
 leaks:
 	.venv/bin/python eval/leak_check.py
+
+agent-eval:
+	.venv/bin/python eval/agent_eval.py
 
 review:
 	.venv/bin/python -m app.agent $(DOC) $(if $(AS),--user $(AS))

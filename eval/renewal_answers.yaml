@@ -1,0 +1,107 @@
+# The right answers for eval/agent_eval.py, written down BEFORE the agent ran.
+#
+# Contracts: the two synthetic samples, plus 8 of the 37 CUAD contracts in which
+# the lawyers marked a renewal clause. Sorted by file name, the 8 are taken at
+# even steps, not chosen. Answers follow the lawyers' highlights where there is
+# one; the rest was read from the contract.
+#
+# Each answer is [value, quote]. The quote must be in the contract or in one of
+# its amendments, and the script checks that before it starts. "none" means the
+# contract does not say, so the right result is "not found".
+#   start_date    the effective date (a list where two dates are defensible)
+#   term_end      only a calendar date the contract states, not one worked out
+#   auto_renews   yes only if it renews unless a party gives notice. An option
+#                 to extend, or a renewal that depends on sales, is "none"
+#   notice        notice that STOPS a renewal, not notice to ask for one
+#   price_cap     the most that prices may rise by, in percent
+
+contracts:
+  - id: abc-company-master-services-agreement
+    start_date: [2024-03-04, "entered into as of 4 March 2024"]
+    term_end: [2027-02-14, "expiring on 14 February 2027"]
+    initial_term: [3 years, "initial term of three (3) years"]
+    auto_renews: [yes, "shall automatically renew for successive one-year terms"]
+    renewal_term: [1 year, "successive one-year terms"]
+    notice: [90 days, "ninety (90) days written notice prior to the end"]
+    price_cap: [4%, "four percent (4%)"]           # Amendment 2; the contract itself says 3%
+
+  - id: halcyon-cloud-saas-terms
+    start_date: [2025-08-22, "Order date: 22 August 2025"]
+    term_end: none
+    initial_term: [12 months, "Initial Subscription Term is twelve (12) months"]
+    auto_renews: [yes, "renews automatically for successive twelve-month periods"]
+    renewal_term: [12 months, "successive twelve-month periods"]
+    notice: [30 days, "at least thirty (30) days before the end of the then-current term"]
+    price_cap: [7%, "shall not exceed seven percent (7%)"]
+
+  - id: BizzingoInc_20120322_8-K_EX-10.17_7504499_EX-10.17_Endorsement Agreement
+    start_date: [2012-03-01, "effective as of March 1, 2012"]
+    term_end: none
+    initial_term: [1 year, "continue for a period of one (1) year"]
+    auto_renews: none                               # only by a written addendum
+    renewal_term: [1 year, "extend the Term for an additional year period"]
+    notice: none
+    price_cap: none
+
+  - id: EdietsComInc_20001030_10QSB_EX-10.4_2606646_EX-10.4_Co-Branding Agreement
+    start_date: [2000-05-22, "made as of May 22, 2000"]
+    term_end: none
+    initial_term: [2 years, "remain effective for two (2) years"]
+    auto_renews: [yes, "shall automatically renew for additional successive terms"]
+    renewal_term: [12 months, "successive terms of twelve (12) months each"]
+    notice: [60 days, "at least sixty (60) days prior to the end of the Initial Term"]
+    price_cap: [20%, "such increase may not exceed twenty percent (20%)"]
+
+  - id: LeadersonlineInc_20000427_S-1A_EX-10.8_4991089_EX-10.8_Co-Branding Agreement
+    start_date: [2000-03-15, "dated March 15, 2000"]
+    term_end: [2001-06-15, "Effective Date through June 15, 2001"]
+    initial_term: none
+    auto_renews: none                               # an option, if the other side agrees
+    renewal_term: [12 months, "extend the Term of this Agreement for an additional 12 months"]
+    notice: none
+    price_cap: none
+
+  - id: MusclepharmCorp_20170208_10-KA_EX-10.38_9893581_EX-10.38_Co-Branding Agreement
+    start_date: [[2013-07-26, 2013-07-23], "The Term shall commence on July 23, 2013"]
+    term_end: [2016-07-22, "shall expire on July 22, 2016"]
+    initial_term: [3 years, "Initial Term of three (3) years"]
+    auto_renews: none                               # only if a sales target is met
+    renewal_term: [3 years, "renewed for an additional term of three (3) years"]
+    notice: none
+    price_cap: none
+
+  - id: NEONSYSTEMSINC_03_01_1999-EX-10.5-DISTRIBUTOR AGREEMENT_New
+    start_date: [1996-01-01, "made as of the 1st day of January, 1996"]
+    term_end: [2004-03-31, "effective through and including March 31, 2004"]     # First Amendment
+    initial_term: [2 years, "two (2) years after the date of this Agreement"]
+    auto_renews: [yes, "will renew automatically for successive terms"]
+    renewal_term: [1 year, "successive terms of one (1) year each"]
+    notice: [60 days, "at least sixty (60) days prior to the end of the original or any renewal term"]
+    price_cap: none
+
+  - id: PfHospitalityGroupInc_20150923_10-12G_EX-10.1_9266710_EX-10.1_Franchise Agreement1
+    start_date: none                                # a blank form: the date is not filled in
+    term_end: none
+    initial_term: [10 years, "expires ten (10) years from the Agreement Date"]
+    auto_renews: none                               # an option
+    renewal_term: [10 years, "two (2) additional terms of ten (10) years each"]
+    notice: none
+    price_cap: none
+
+  - id: SigaTechnologiesInc_20190603_8-K_EX-10.1_11695818_EX-10.1_Promotion Agreement
+    start_date: [2019-05-31, "entered into as of May 31, 2019"]
+    term_end: none
+    initial_term: [5 years, "until the five (5) year anniversary of the Effective Date"]
+    auto_renews: [yes, "shall be automatically renewed for successive three (3) year terms"]
+    renewal_term: [3 years, "successive three (3) year terms"]
+    notice: [90 days, "no later than ninety (90) days prior the end of the Initial Term"]
+    price_cap: none
+
+  - id: TubeMediaCorp_20060310_8-K_EX-10.1_513921_EX-10.1_Affiliate Agreement
+    start_date: [2006-03-06, "made as of the 6th day of March, 2006"]
+    term_end: [2011-03-31, "shall expire on March 31, 2011"]
+    initial_term: none
+    auto_renews: [yes, "this Agreement will automatically renew"]
+    renewal_term: [4 years, "an additional four (4)"]
+    notice: [6 months, "at least six (6) months before the expiration date"]
+    price_cap: none
