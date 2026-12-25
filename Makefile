@@ -1,4 +1,4 @@
-.PHONY: install ingest api ui eval report test clean
+.PHONY: install ingest api ui eval leaks report test clean
 
 install:
 	python3 -m venv .venv
@@ -18,6 +18,9 @@ ui:
 
 eval:
 	.venv/bin/python eval/run_eval.py
+
+leaks:
+	.venv/bin/python eval/leak_check.py
 
 report:
 	bash eval/report.sh

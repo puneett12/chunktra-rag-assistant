@@ -252,6 +252,12 @@ def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
     return out
 
 
+def all_metadata() -> list[dict]:
+    """Every chunk's metadata from BOTH indexes, for the leak check only."""
+    bm25 = _load_bm25() or {"meta": []}
+    return [*_load_vectors()["metas"], *(row["meta"] for row in bm25["meta"])]
+
+
 def stats() -> dict[str, Any]:
     try:
         n = collection().count()

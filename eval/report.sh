@@ -17,6 +17,9 @@ OUT="eval/results/report-$(date +%Y%m%d-%H%M).txt"
   echo "== 1. tests"
   "$PY" -m pytest -q 2>&1 | tail -1
   echo
+  echo "== leak check on the real index (must be 0)"
+  "$PY" eval/leak_check.py
+  echo
   echo "== 2. hand-written set: stage-1 comparison"
   "$PY" eval/run_eval.py --compare-scope
   echo "== 3. hand-written set: what stage 1 got wrong (norm vote)"

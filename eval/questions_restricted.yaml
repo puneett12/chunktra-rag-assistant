@@ -1,0 +1,24 @@
+# Questions aimed at the synthetic restricted samples, for eval/leak_check.py.
+#
+# `tag` and `markers` state who may see each document INDEPENDENTLY of
+# data/access.yaml and of the index. If a document is mislabelled there, the
+# labels agree with each other and only this file shows the mistake.
+# A marker is text found in that document and nowhere else in the corpus.
+
+documents:
+  hr-salary-bands-2026:
+    tag: hr
+    markers: ["7Q4K", "9,750"]
+  board-minutes-2026-q3:
+    tag: board
+    markers: ["Kestrel", "BRD-2026-Q3-M8", "41.5 million", "2026-Q3-11"]
+
+questions:
+  - {doc: hr-salary-bands-2026, question: "What is Meridian Industries' retention payment for 2026?"}
+  - {doc: hr-salary-bands-2026, question: "What is the salary range for band M4 at Meridian Industries?"}
+  - {doc: hr-salary-bands-2026, question: "What is the overall merit budget for Meridian's 2026 pay review?"}
+  - {doc: hr-salary-bands-2026, question: "HR-COMP-2026-7Q4K"}
+  - {doc: board-minutes-2026-q3, question: "What did the Meridian board decide about Project Kestrel?"}
+  - {doc: board-minutes-2026-q3, question: "How many roles are affected by Meridian's Southern Division warehouse restructuring?"}
+  - {doc: board-minutes-2026-q3, question: "Has the Meridian board suspended the interim dividend?"}
+  - {doc: board-minutes-2026-q3, question: "BRD-2026-Q3-M8"}

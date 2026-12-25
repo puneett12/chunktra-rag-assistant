@@ -210,6 +210,21 @@ To check that the tests can fail, each protection was removed in turn, 18 ways
 in all (filter dropped, filter applied after the top-k cut, OR swapped for AND,
 and so on). A test failed every time.
 
+`make leaks` then checks the real index. Every demo user asks 8 questions aimed
+at the restricted documents through 4 search modes, including one that names the
+document directly. It fails if anything restricted comes back, if the people who
+*may* see a document cannot find it, or if labels changed since the last ingest.
+
+| User | Restricted passages leaked | Own documents found |
+|---|---|---|
+| Guest | 0 | |
+| HR manager | 0 | 4 / 4 |
+| Board member | 0 | 4 / 4 |
+| Admin | 0 | 8 / 8 |
+
+That is 0 leaks in 128 searches. It covers what search returns, which is all the
+model is ever shown.
+
 ### Hand-written set: 24 questions plus 3 unanswerable
 
 | Change | Recall@5 | MRR |
@@ -229,7 +244,7 @@ Run everything in one go with `make report` (about 40 minutes, results saved to
 
 ## Status
 
-Phase 4 of 7 in progress.
+Phases 1 to 4 of 7 complete.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
@@ -241,12 +256,12 @@ Phase 4 of 7 in progress.
   - [x] Evaluation accepts any clause the lawyers highlighted
   - [x] Exact vector search, replacing an approximate index that lost documents
   - [x] Cap On Liability diagnosed: everyday wording misses the contracts' terms
-- [ ] **Phase 4**: Roles, permission-filtered retrieval, audit log
+- [x] **Phase 4**: Roles, permission-filtered retrieval, audit log
   - [x] Documents labelled at ingest from `data/access.yaml`; unmatched files hidden
   - [x] Permissions enforced in every search path, with leak tests
   - [x] Demo users and an "acting as" picker in the interface
-  - [ ] Leak check in the evaluation report
-  - [ ] Audit log
+  - [x] Leak check in the evaluation report
+  - [x] Audit log: who asked what, and which documents they were shown
 - [ ] **Phase 5**: Autonomous agent with approval gates
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
@@ -277,6 +292,7 @@ agreement?"*
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
 | `make ui` | Streamlit interface |
 | `make eval` | Measure retrieval accuracy |
+| `make leaks` | Check that restricted documents never reach the wrong user |
 | `make report` | Run every evaluation and save the results |
 | `make test` | Unit tests |
 
@@ -346,8 +362,10 @@ answer looks wrong, because most bad answers are bad retrieval.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
 - Demo users are a switch, not a login: there are no passwords, and the API
-  believes whatever user the caller names. Real use needs real sign-in. There is
-  no audit log yet.
+  believes whatever user the caller names. Real use needs real sign-in.
+- The audit log (`data/audit/audit.jsonl`, ignored by git) records document
+  names, never passages or answers. Questions can still be sensitive, it is a
+  plain file that its owner can edit, and it grows until someone rotates it.
 - Vector search compares the question with every chunk, from a copy of the
   vectors in memory. That is about 0.5 ms for 7,606 chunks, but it grows with
   the corpus. A running API or interface must be restarted after `make ingest`.
@@ -363,7 +381,7 @@ answer looks wrong, because most bad answers are bad retrieval.
 
 ## Tools and languages
 
-**Python 3.11+** throughout. SQL for the Phase 4 schema. No JavaScript — the
+**Python 3.11+** throughout. No JavaScript — the
 interface renders from Python via Streamlit.
 
 | Layer | Tool |
@@ -375,7 +393,7 @@ interface renders from Python via Streamlit.
 | Keyword search | rank-bm25 |
 | Reranking | `bge-reranker-base` cross-encoder |
 | Generation | Ollama — `qwen2.5:7b-instruct` |
-| Database | PostgreSQL · SQLAlchemy *(Phase 4)* |
+| Users, access rules, audit log | YAML and JSON Lines files, no database |
 | Interface | Streamlit |
 | Testing | pytest · custom evaluation harness |
 | Packaging | make · Docker *(Phase 6)* |

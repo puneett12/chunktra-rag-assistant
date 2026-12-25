@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st  # noqa: E402
 
+from app import audit  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.generation.answer import answer_question  # noqa: E402
 from app.generation.llm import health as llm_health  # noqa: E402
@@ -54,6 +55,7 @@ if question:
     with st.spinner("Retrieving and generating..."):
         result = answer_question(question, top_k=top_k, use_rerank=use_rerank,
                                  allowed_tags=list(user.tags))
+        audit.record_answer(user.id, question, result)
 
     if result.get("error"):
         st.error(result["error"])

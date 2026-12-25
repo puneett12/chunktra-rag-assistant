@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app import audit
 from app.config import settings
 from app.generation.answer import answer_question
 from app.generation.llm import health as llm_health
@@ -62,11 +63,14 @@ def search_endpoint(req: SearchRequest, user: CurrentUser):
     """Retrieval only -- no LLM. The first thing to check when an answer is wrong."""
     hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank,
                   allowed_tags=list(user.tags))
+    audit.record(user.id, "search", req.query, [h["meta"]["source_path"] for h in hits])
     return {"query": req.query, "results": hits}
 
 
 @app.post("/ask")
 def ask_endpoint(req: AskRequest, user: CurrentUser):
     """Full pipeline: retrieve, rerank, generate a cited answer."""
-    return answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
-                           allowed_tags=list(user.tags))
+    result = answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
+                             allowed_tags=list(user.tags))
+    audit.record_answer(user.id, req.question, result)
+    return result

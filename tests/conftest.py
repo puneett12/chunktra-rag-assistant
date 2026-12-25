@@ -1,0 +1,16 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.config import settings  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def audit_file(monkeypatch, tmp_path):
+    """No test may write to the real audit log."""
+    path = tmp_path / "audit" / "audit.jsonl"
+    monkeypatch.setattr(settings, "audit_file", str(path))
+    return path

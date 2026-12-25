@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     access_file: str = "data/access.yaml"
     # Demo users and the access tags each holds. Read when the app starts.
     users_file: str = "data/users.yaml"
+    # Who asked what, and which documents they were shown. Ignored by git.
+    audit_file: str = "data/audit/audit.jsonl"
     # Everyday wording -> contract terms. Read once, at the first search.
     glossary_file: str = "data/glossary.yaml"
 
@@ -68,6 +70,10 @@ class Settings(BaseSettings):
     @property
     def users_path(self) -> Path:
         return ROOT / self.users_file
+
+    @property
+    def audit_path(self) -> Path:
+        return ROOT / self.audit_file
 
     @property
     def glossary_path(self) -> Path:
