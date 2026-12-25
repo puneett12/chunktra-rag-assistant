@@ -306,7 +306,7 @@ Phases 1 to 5 of 7 complete.
 - [ ] **Phase 6**: Hardening
   - [x] Tests run on GitHub for every push, on Python 3.11 and 3.13
   - [x] Error handling: clear messages and a health check
-  - [ ] Caching of repeated questions
+  - [x] Caching of repeated questions, kept apart by permissions
   - [ ] Docker
 - [ ] **Phase 7**: Deployment, demo, write-up
 
@@ -397,6 +397,12 @@ Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
 
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
+
+A repeated question is answered from memory (`"cached": true`): about 2 ms
+instead of 5 to 9 seconds on a laptop. Answers are kept by question, permissions
+and settings, so nobody gets one made from documents they may not see. Every
+question is still logged. The last 200 are kept (`ANSWER_CACHE`, 0 turns it off),
+in memory only, and a restart clears them.
 
 `GET /health` says whether the app is ready, and if not, what to do about it:
 

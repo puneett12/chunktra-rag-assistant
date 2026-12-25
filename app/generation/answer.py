@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.config import settings
+from app.generation import cache
 from app.generation.llm import LLMUnavailable, complete
 from app.retrieval.search import search
 
@@ -68,6 +70,29 @@ def answer_question(
     question: str,
     top_k: int | None = None,
     use_rerank: bool = True,
+    *,
+    allowed_tags: list[str],
+) -> dict[str, Any]:
+    """Answer from what the user may see, or from memory if it was just asked.
+
+    `allowed_tags` is required, as in search(). It is also part of the cache's
+    key, so an answer is only reused for people with the same permissions.
+    `cached` in the result says which it was. Callers log both kinds.
+    """
+    k = cache.key(question, allowed_tags=allowed_tags, top_k=top_k or settings.top_k,
+                  use_rerank=use_rerank)
+    if (known := cache.get(k)) is not None:
+        return {**known, "question": question, "cached": True}
+    result = _answer(question, top_k, use_rerank, allowed_tags=allowed_tags)
+    if not result.get("error"):     # a failure must be tried again, not remembered
+        cache.put(k, result)
+    return {**result, "cached": False}
+
+
+def _answer(
+    question: str,
+    top_k: int | None,
+    use_rerank: bool,
     *,
     allowed_tags: list[str],
 ) -> dict[str, Any]:

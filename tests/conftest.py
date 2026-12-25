@@ -22,3 +22,11 @@ def error_file(monkeypatch, tmp_path):
     path = tmp_path / "logs" / "errors.log"
     monkeypatch.setattr(settings, "error_file", str(path))
     return path
+
+
+@pytest.fixture(autouse=True)
+def no_old_answers():
+    """No test may be answered from another test's memory."""
+    from app.generation import cache
+
+    cache.clear()

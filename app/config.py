@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     def error_path(self) -> Path:
         return ROOT / self.error_file
 
+    # finished answers kept in memory for repeated questions; 0 turns it off
+    answer_cache: int = 200
+
     # The renewal agent: policy limits, reviews waiting for approval, and what
     # was approved. The last two are ignored by git.
     renewal_policy_file: str = "data/renewal_policy.yaml"
