@@ -6,6 +6,7 @@ import { useSession } from "@/components/session";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UploadDocument } from "@/components/upload-document";
 import { filed, niceTitle } from "@/lib/text";
 
 export function DocumentsPage() {
@@ -23,7 +24,7 @@ export function DocumentsPage() {
 type Props = { name?: string; documents: ReturnType<typeof useSession>["documents"]; waiting: boolean };
 
 function DocumentList({ name, documents, waiting }: Props) {
-  const { pick } = useSession();
+  const { pick, user } = useSession();
   const [search, setSearch] = useState("");
   if (!documents) return waiting ? <Skeleton className="mt-8 h-40 w-full" /> : null;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -36,6 +37,7 @@ function DocumentList({ name, documents, waiting }: Props) {
       <p className="mt-2 text-muted-foreground">
         {documents.length} open to {name}
       </p>
+      {user?.admin && <UploadDocument user={user} />}
       <Input
         type="search"
         aria-label="Search documents by name"

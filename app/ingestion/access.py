@@ -22,7 +22,13 @@ from pathlib import Path
 
 import yaml
 
+from app.config import settings
+
 UNLABELLED = "unlabelled"
+
+# Files added on the website are kept in <raw>/uploads/<tag>/. The folder IS the
+# label, so the choice cannot be lost, and a rule such as "*.pdf" cannot undo it.
+UPLOADS = "uploads"
 
 # What the evaluation searches with. The API and interface use the tags of
 # whoever is asking instead (app/users.py).
@@ -71,8 +77,17 @@ def load_rules(path: Path) -> list[Rule]:
 
 
 def labels_for(filename: str | Path, rules: list[Rule]) -> list[str]:
-    """Tags for one file: the first matching rule's, else ["unlabelled"]."""
-    name = Path(filename).name.lower()
+    """Tags for one file: the first matching rule's, else ["unlabelled"].
+
+    An uploaded file has the tag its folder names, whatever the rules say.
+    """
+    path = Path(filename)
+    place = (settings.raw_path.name, UPLOADS)
+    if path.parts[-4:-2] == place:
+        return [path.parts[-2].lower()]
+    if place in zip(path.parts, path.parts[1:]):
+        return [UNLABELLED]     # in the uploads folder, but not under a tag
+    name = path.name.lower()
     for rule in rules:
         if fnmatchcase(name, rule.match):
             return list(rule.tags)

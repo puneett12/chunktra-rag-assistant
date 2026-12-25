@@ -128,6 +128,9 @@ PARSERS = {
 }
 
 
+SUPPORTED = frozenset(PARSERS)
+
+
 def parse(path: Path) -> ParsedDoc | None:
     fn = PARSERS.get(path.suffix.lower())
     if fn is None:

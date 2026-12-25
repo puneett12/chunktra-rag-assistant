@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Doc, getDocuments, getMe, getUsers, logOut, onWhoChanged, told, type User } from "@/lib/api";
 
 type Session = {
@@ -15,6 +15,8 @@ type Session = {
   user: User | null;
   /** What this user may see, or null until it is known. */
   documents: Doc[] | null;
+  /** A document this person has just added. Ignored if somebody else is here by now. */
+  addDocument: (doc: Doc, addedBy: string) => void;
   problem: string | null;
   switchUser: (id: string) => void;
   /** The document chosen on the Documents page, for the next page to start with. */
@@ -40,7 +42,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, pick] = useState<Doc | null>(null);
 
+  const here = useRef<string | null>(null);
+
   const become = useCallback((id: string | null) => {
+    here.current = id;
     // nothing one person could see may stay for the next
     setDocuments(null);
     pick(null);
@@ -63,13 +68,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         else {
           const all = await getUsers();
           setUsers(all);
-          setUserId((all.find((u) => u.id === "guest") ?? all[0]).id);
+          become((all.find((u) => u.id === "guest") ?? all[0]).id);
         }
         setGoogle(me.google);
         setLogin(me.login);
       })
       .catch((e) => setProblem(told(e)));
-  }, [enter]);
+  }, [enter, become]);
 
   // the login ran out, or somebody else logged in from another tab
   useEffect(() => {
@@ -81,6 +86,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       );
     });
   }, [login, enter]);
+
+  const addDocument = useCallback((doc: Doc, addedBy: string) => {
+    if (addedBy === here.current) setDocuments((docs) => docs && [...docs.filter((d) => d.id !== doc.id), doc]);
+  }, []);
 
   const updateUser = useCallback((person: User) => setUsers([person]), []);
 
@@ -116,8 +125,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const user = users.find((u) => u.id === userId) ?? null;
   const value = useMemo(
-    () => ({ login, google, signedIn: enter, updateUser, signOut, users, user, documents, problem, switchUser, picked, pick }),
-    [login, google, enter, updateUser, signOut, users, user, documents, problem, switchUser, picked],
+    () => ({ login, google, signedIn: enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked, pick }),
+    [login, google, enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

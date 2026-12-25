@@ -16,6 +16,7 @@ from typing import Any
 from app.config import settings
 from app.generation import cache
 from app.generation.llm import LLMUnavailable, complete
+from app.retrieval import store
 from app.retrieval.search import search
 
 SYSTEM = """You are a document analyst. You answer strictly from the numbered \
@@ -81,7 +82,7 @@ def answer_question(
     `cached` in the result says which it was. Callers log both kinds.
     """
     k = cache.key(question, allowed_tags=allowed_tags, top_k=top_k or settings.top_k,
-                  use_rerank=use_rerank)
+                  use_rerank=use_rerank, index=store.version())
     if (known := cache.get(k)) is not None:
         return {**known, "question": question, "cached": True}
     result = _answer(question, top_k, use_rerank, allowed_tags=allowed_tags)

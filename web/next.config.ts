@@ -17,6 +17,7 @@ export default function config(phase: string): NextConfig {
     ...base,
     rewrites: async () => [{ source: "/api/:path*", destination: `${api}/:path*` }],
     // The first question loads the models and can take a minute; the default is 30 s.
-    experimental: { proxyTimeout: 180_000 },
+    // Uploads are up to 25 MB; more than this would arrive cut short.
+    experimental: { proxyTimeout: 180_000, proxyClientMaxBodySize: "30mb" },
   };
 }

@@ -67,15 +67,18 @@ export function onWhoChanged(listener: () => void) {
 
 const OFF = "The API is not running. Start it with: make api";
 
-async function call<T>(path: string, init: RequestInit = {}, user?: string): Promise<T> {
+type Init = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
+
+async function call<T>(path: string, init: Init = {}, user?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       ...init,
       cache: "no-store",
       headers: {
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
         ...(user ? { "X-User": user } : {}),
+        ...init.headers,
       },
     });
   } catch (e) {
@@ -125,6 +128,14 @@ export const getUsers = () => call<{ users: User[] }>("/users").then((r) => r.us
 
 export const getDocuments = (user: string, signal?: AbortSignal) =>
   call<{ documents: Doc[] }>("/documents", { signal }, user).then((r) => r.documents);
+
+/** The body is the file itself. Its name goes in a header, because addresses are logged. */
+export const uploadDocument = (file: File, access: string, user: string) =>
+  call<{ document: Doc; passages: number }>(
+    "/documents",
+    { method: "POST", body: file, headers: { "X-File-Name": encodeURIComponent(file.name), "X-File-Access": access } },
+    user,
+  );
 
 export const ask = (question: string, user: string, { sources, rerank }: Preferences, signal?: AbortSignal) =>
   call<Answer>(

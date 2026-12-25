@@ -5,11 +5,13 @@ Both live on disk under data/processed/. No server, no account, no cost.
 
 from __future__ import annotations
 
+import os
 import pickle
+import threading
 from typing import Any
 
 from app.config import settings
-from app.ingestion.chunk import Chunk
+from app.ingestion.chunk import Chunk, contextualize
 
 COLLECTION = "documents"
 BM25_FILE = "bm25.pkl"
@@ -48,6 +50,17 @@ class IndexMissing(RuntimeError):
     """There is nothing to search. Not the same as finding nothing."""
 
 
+# Held while the index changes or is read into memory, so nobody keeps a copy
+# that was read halfway through a change.
+_lock = threading.RLock()
+_version = 0
+
+
+def version() -> int:
+    """Goes up when a document is added, so older answers are not reused."""
+    return _version
+
+
 # --------------------------------------------------------------- vector store
 def _client():
     import chromadb
@@ -74,9 +87,13 @@ def reset_collection() -> None:
 
 def add_chunks(chunks: list[Chunk], vectors: list[list[float]]) -> None:
     global _vector_cache
-    _vector_cache = None    # the copy in memory no longer matches the index
-    col = collection()
-    col.add(
+    with _lock:
+        _add_chunks(chunks, vectors)
+        _vector_cache = None    # the copy in memory no longer matches the index
+
+
+def _add_chunks(chunks: list[Chunk], vectors: list[list[float]]) -> None:
+    collection().add(
         ids=[c.chunk_id for c in chunks],
         embeddings=vectors,
         documents=[c.text for c in chunks],
@@ -104,19 +121,20 @@ def _load_vectors() -> dict:
     import numpy as np
 
     global _vector_cache
-    if _vector_cache is None:
-        got = collection().get(include=["embeddings", "documents", "metadatas"])
-        metas = got["metadatas"]
-        if not metas:       # not kept, so a running app notices the first ingest
-            raise IndexMissing(NO_INDEX)
-        tags = {key for m in metas for key in m if key.startswith(TAG_PREFIX)}
-        _vector_cache = {
-            "ids": got["ids"], "texts": got["documents"], "metas": metas,
-            "vectors": np.asarray(got["embeddings"], dtype=np.float32),
-            # one yes/no column per tag: may a holder of this tag see the chunk?
-            "by_tag": {key: np.array([m.get(key) is True for m in metas]) for key in tags},
-        }
-    return _vector_cache
+    with _lock:
+        if _vector_cache is None:
+            got = collection().get(include=["embeddings", "documents", "metadatas"])
+            metas = got["metadatas"]
+            if not metas:       # not kept, so a running app notices the first ingest
+                raise IndexMissing(NO_INDEX)
+            tags = {key for m in metas for key in m if key.startswith(TAG_PREFIX)}
+            _vector_cache = {
+                "ids": got["ids"], "texts": got["documents"], "metas": metas,
+                "vectors": np.asarray(got["embeddings"], dtype=np.float32),
+                # one yes/no column per tag: may a holder of this tag see the chunk?
+                "by_tag": {key: np.array([m.get(key) is True for m in metas]) for key in tags},
+            }
+        return _vector_cache
 
 
 def _visible_rows(index: dict, allowed_tags: list[str]):
@@ -232,21 +250,68 @@ def vector_search_in_docs(vector: list[float], k: int, doc_ids: list[str], *,
 
 # ----------------------------------------------------------------- bm25 index
 def build_bm25(chunks: list[Chunk]) -> None:
+    _write_bm25(_bm25_rows(chunks))
+
+
+def _bm25_rows(chunks: list[Chunk]) -> list[dict]:
+    return [{"chunk_id": c.chunk_id, "text": c.text, "meta": {
+        "doc_id": c.doc_id, "title": c.title, "page": c.page,
+        "section": c.section, "source_path": c.source_path,
+        "access_tags": ",".join(c.access_tags),
+    }} for c in chunks]
+
+
+def _write_bm25(rows: list[dict]) -> dict:
+    """Index these rows, and replace the file in one step: never half a file."""
     from rank_bm25 import BM25Okapi
 
-    corpus = [c.indexed_text().lower().split() for c in chunks]
-    index = BM25Okapi(corpus)
-    payload = {
-        "index": index,
-        "meta": [{"chunk_id": c.chunk_id, "text": c.text, "meta": {
-            "doc_id": c.doc_id, "title": c.title, "page": c.page,
-            "section": c.section, "source_path": c.source_path,
-            "access_tags": ",".join(c.access_tags),
-        }} for c in chunks],
-    }
+    # the same words as Chunk.indexed_text()
+    corpus = [contextualize(r["meta"]["title"], r["meta"]["section"], r["text"]).lower().split()
+              for r in rows]
+    payload = {"index": BM25Okapi(corpus), "meta": rows}
     settings.index_path.mkdir(parents=True, exist_ok=True)
-    with open(settings.index_path / BM25_FILE, "wb") as fh:
+    part = settings.index_path / f"{BM25_FILE}.part"
+    with open(part, "wb") as fh:
         pickle.dump(payload, fh)
+    os.replace(part, settings.index_path / BM25_FILE)
+    return payload
+
+
+def _read_bm25() -> dict | None:
+    path = settings.index_path / BM25_FILE
+    if not path.exists():
+        return None
+    with open(path, "rb") as fh:
+        return pickle.load(fh)
+
+
+def document_ids() -> set[str]:
+    """Every document, whoever may see it. Only to keep names from clashing."""
+    try:
+        return {m["doc_id"] for m in _load_vectors()["metas"]}
+    except IndexMissing:
+        return set()
+
+
+def add_document(chunks: list[Chunk], vectors: list[list[float]]) -> None:
+    """Add one new document to both indexes of a running app, or to neither."""
+    global _bm25_cache, _doc_sizes, _vector_cache, _version
+    with _lock:
+        # from disk, not memory: make ingest may have run since the app started
+        known = _read_bm25()
+        if known is None and collection().count():
+            raise IndexMissing(NO_KEYWORDS)
+        try:
+            for i in range(0, len(chunks), 256):
+                _add_chunks(chunks[i:i + 256], vectors[i:i + 256])
+            _bm25_cache = _write_bm25([*(known or {"meta": []})["meta"], *_bm25_rows(chunks)])
+        except BaseException:
+            collection().delete(ids=[c.chunk_id for c in chunks])
+            raise
+        finally:
+            _vector_cache = None
+            _doc_sizes = None
+        _version += 1
 
 
 _bm25_cache: dict | None = None
@@ -255,23 +320,23 @@ _doc_sizes: dict[str, int] | None = None
 
 def _load_bm25() -> dict | None:
     global _bm25_cache
-    path = settings.index_path / BM25_FILE
-    if _bm25_cache is None and path.exists():
-        with open(path, "rb") as fh:
-            _bm25_cache = pickle.load(fh)
-    return _bm25_cache
+    with _lock:
+        if _bm25_cache is None:
+            _bm25_cache = _read_bm25()
+        return _bm25_cache
 
 
 def doc_sizes() -> dict[str, int]:
     """How many chunks each document has. Counted once, then cached."""
     global _doc_sizes
-    if _doc_sizes is None:
-        cache = _load_bm25() or {"meta": []}
-        _doc_sizes = {}
-        for row in cache["meta"]:
-            d = row["meta"]["doc_id"]
-            _doc_sizes[d] = _doc_sizes.get(d, 0) + 1
-    return _doc_sizes
+    with _lock:
+        if _doc_sizes is None:
+            cache = _load_bm25() or {"meta": []}
+            _doc_sizes = {}
+            for row in cache["meta"]:
+                d = row["meta"]["doc_id"]
+                _doc_sizes[d] = _doc_sizes.get(d, 0) + 1
+        return _doc_sizes
 
 
 def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
@@ -285,11 +350,12 @@ def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
     """
     if not allowed_tags:
         return []
-    if _load_bm25() is None:
+    known = _load_bm25()        # one copy throughout: an upload may replace it
+    if known is None:
         raise IndexMissing(NO_KEYWORDS)
 
-    scores = _bm25_cache["index"].get_scores(query.lower().split())
-    meta = _bm25_cache["meta"]
+    scores = known["index"].get_scores(query.lower().split())
+    meta = known["meta"]
     allowed = set(allowed_tags)
     pool = [i for i in range(len(scores))
             if _visible(str(meta[i]["meta"].get("access_tags", "")), allowed)]
@@ -301,7 +367,7 @@ def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
     for i in ranked:
         if scores[i] <= 0:
             continue
-        row = dict(_bm25_cache["meta"][i])
+        row = dict(meta[i])
         row["bm25_score"] = float(scores[i])
         out.append(row)
     return out

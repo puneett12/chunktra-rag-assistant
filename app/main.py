@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -13,6 +15,7 @@ from app import health as app_health
 from app.agent import review
 from app.config import settings
 from app.generation.answer import answer_question
+from app.ingestion import upload
 from app.retrieval import store
 from app.retrieval.store import IndexMissing
 from app.retrieval.search import search
@@ -91,6 +94,29 @@ def list_documents(user: CurrentUser):
     """The documents this user may see. Others are left out without a hint."""
     visible = store.visible_documents(allowed_tags=list(user.tags))
     return {"documents": [{"id": i, "title": title} for i, title in visible.items()]}
+
+
+@app.exception_handler(upload.UploadError)
+def upload_error(_: Request, exc: upload.UploadError):
+    status = {upload.TooLarge: 413, upload.Clash: 409}.get(type(exc), 422)
+    return JSONResponse({"detail": str(exc)}, status_code=status)
+
+
+@app.post("/documents", status_code=201)
+async def add_document(request: Request, me: auth.Admin,
+                       x_file_name: Annotated[str, Header(description="Percent-encoded")],
+                       x_file_access: Annotated[str, Header(description="Who may see it: public, hr...")]):
+    """Add one document. The body is the file itself. Needs login, admins only.
+
+    The names are headers, not part of the address, because addresses are logged.
+    """
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > upload.MAX_BYTES:
+            raise upload.TooLarge()
+    return await run_in_threadpool(upload.add, auth.as_user(me, USERS), unquote(x_file_name),
+                                   bytes(data), x_file_access)
 
 
 @app.get("/usage")

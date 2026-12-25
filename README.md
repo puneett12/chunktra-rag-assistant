@@ -84,7 +84,7 @@ approval, rather than by hand.
 |---|---|
 | **Ask** | Ask a question and read the answer. Click a citation to see the passage beside it, with the closest sentence marked |
 | **Renewal review** | Pick a contract, watch the agent's steps live, see the quote behind each fact, then approve, edit or reject every draft |
-| **Documents** | Search the documents you may see, and ask about one or review it |
+| **Documents** | Search the documents you may see, and ask about one or review it. Admins can upload new ones |
 | **Settings** | Your profile, search preferences and usage. Admins also manage people's access. Plans and Billing are labelled samples |
 
 Log in with an email address or, once set up, with Google. Without login, an
@@ -360,6 +360,7 @@ Phases 1 to 6 of 7 complete.
   - [x] Website: renewal review and documents
   - [x] Website: log in and sign up, with optional Google sign-in
   - [x] Website: settings (Plans and Billing are samples)
+  - [x] Website: admins upload documents and choose who can see them
   - [ ] Public demo
   - [ ] Write-up
 
@@ -437,6 +438,12 @@ After that, an admin can do it on the website, under **Settings > People**: chan
 somebody's access, or reset a forgotten password. The API checks that the caller
 is an admin every time, writes the change in the audit log first, and refuses to
 let admins change themselves, so one always remains.
+
+Admins can also **upload a document** on the Documents page. They choose who can
+see it, with nothing chosen beforehand, and it can be searched straight away. The
+file is kept in `data/raw/uploads/<access>/`: the folder is its label, so a later
+`make ingest` cannot make it public by its name. To remove one, delete the file,
+run `make ingest` and restart `make api`.
 
 Settings also has your name and password, how you like to search, and your own
 questions and reviews per day. **Plans and Billing are samples**: Chunktra has no
@@ -549,6 +556,7 @@ With login on, requests need the session cookie from `POST /auth/login` instead.
 | `POST /ask` | Answers a question, with its sources |
 | `POST /search` | Finds passages, with no LLM |
 | `GET /documents` | Lists what the current user may see |
+| `POST /documents` | Adds a document (admins only, with login on) |
 | `GET /users` | Lists the demo users (none with login on) |
 | `GET /usage` | Counts your own questions and reviews for the last 30 days |
 | `POST /reviews` | Starts a renewal review in the background |
@@ -584,10 +592,12 @@ unexpected error is a 500 with a reference number. Its details go to
 
 ## Limitations
 
-- Scanned PDFs are not OCR'd. Ingest skips an image-only document without a
-  warning, so check the document count it prints. None of the CUAD contracts used
+- Scanned PDFs are not OCR'd. An upload of one is refused with the reason, but
+  ingest skips it without a warning, so check the document count it prints. None of the CUAD contracts used
   here need OCR, so it is deprioritised.
-- There is no fixed size limit, but the longest contract tested is 96 pages.
+- Uploads are limited to 25 MB and 5,000 passages, one at a time, and cannot be
+  undone on the website. Ingest has no fixed limit, but the longest contract
+  tested is 96 pages.
 - Table extraction is text-flow only; multi-column schedules lose structure.
 - A chunk is labelled with the section it *starts* in, so a chunk spanning 12.2
   into 12.3 is cited as 12.2.
@@ -605,7 +615,8 @@ unexpected error is a 500 with a reference number. Its details go to
   so treat it like the documents themselves.
 - Vector search compares the question with every chunk, from a copy of the
   vectors in memory. That is about 0.5 ms for 7,606 chunks, but it grows with
-  the corpus. A running API or interface must be restarted after `make ingest`.
+  the corpus. A running API or interface must be restarted after `make ingest`, but not
+  after an upload.
 - Sample documents in `data/samples/` are synthetic, written for testing.
 - Stage-1 scoping narrows each question to 3 contracts, so a question across
   many contracts ("which contracts have no liability cap?") would be answered
@@ -640,7 +651,7 @@ for the website, which is built as plain files, so Python stays the only server.
 | Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
 | Simpler interface | Streamlit |
-| Testing | pytest (439 tests) · Vitest (67 tests) · custom evaluation harness |
+| Testing | pytest (472 tests) · Vitest (74 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 
@@ -665,6 +676,7 @@ Issues and suggestions welcome.
 ```
 app/
   ingestion/   parse.py, chunk.py, access.py       document → labelled chunks
+               upload.py                           one new document into a running app
   retrieval/   embed.py, store.py, search.py       hybrid search + rerank
                glossary.py                         everyday words → contract terms (off)
   generation/  llm.py, answer.py, cache.py         grounded prompting, repeated questions

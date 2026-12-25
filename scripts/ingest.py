@@ -18,11 +18,9 @@ from app.config import settings                      # noqa: E402
 from app.ingestion.access import (                   # noqa: E402
     AccessConfigError, load_rules, labels_for)
 from app.ingestion.chunk import chunk_document       # noqa: E402
-from app.ingestion.parse import parse                # noqa: E402
+from app.ingestion.parse import SUPPORTED, parse     # noqa: E402
 from app.retrieval import store                      # noqa: E402
 from app.retrieval.embed import embed_passages       # noqa: E402
-
-SUPPORTED = {".pdf", ".html", ".htm", ".docx", ".txt", ".md"}
 
 
 def main() -> int:
