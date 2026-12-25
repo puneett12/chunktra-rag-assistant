@@ -280,7 +280,7 @@ Run everything in one go with `make report` (about 40 minutes, results saved to
 
 ## Status
 
-Phases 1 to 5 of 7 complete.
+Phases 1 to 6 of 7 complete.
 
 - [x] **Phase 1**: Baseline RAG: parse, chunk, embed, retrieve, cite
 - [x] **Phase 2**: Evaluation harness and baseline accuracy numbers
@@ -303,11 +303,11 @@ Phases 1 to 5 of 7 complete.
   - [x] The renewal review agent, stopping for approval
   - [x] Interface page and API access (`/reviews`)
   - [x] Evaluation: on 8 unseen contracts, 80% of facts correct and 3.6% wrong
-- [ ] **Phase 6**: Hardening
+- [x] **Phase 6**: Hardening
   - [x] Tests run on GitHub for every push, on Python 3.11 and 3.13
   - [x] Error handling: clear messages and a health check
   - [x] Caching of repeated questions, kept apart by permissions
-  - [ ] Docker
+  - [x] Docker: the page and the API with one command
 - [ ] **Phase 7**: Deployment, demo, write-up
 
 ---
@@ -347,6 +347,31 @@ of the box: four public contracts and policies, and two restricted documents
 for testing permissions. To see permissions at work, ask *"What did the Meridian
 board decide about Project Kestrel?"* as a guest, then switch "Acting as" to
 Board member.
+
+### With Docker instead
+
+Needs Docker and Ollama, but no Python. Ollama stays outside the container,
+where it can use the graphics chip.
+
+```bash
+ollama pull qwen2.5:7b-instruct
+cp data/samples/*.txt data/raw/
+docker compose run --rm api python scripts/ingest.py
+docker compose up
+```
+
+The page is on `localhost:8501` and the API on `localhost:8001`, for this
+computer only. The first start also downloads the two search models.
+
+- **Nothing private is in the image.** It holds the code; documents, index and
+  logs stay in `./data` on the computer.
+- **It is slower on a Mac,** because containers cannot use its graphics chip:
+  about 13 to 15 seconds for an answer, against 5 to 9 with `make ui`.
+- **Use Docker or `make`, not both at once.** Reviews waiting for a decision are
+  kept in a Docker volume, so each side lists only its own.
+- On Linux, Ollama must accept connections from containers
+  (`OLLAMA_HOST=0.0.0.0`, behind a firewall), and `./data` must be writable by
+  user id 1000. Tested on a Mac only.
 
 To use real documents, drop them in `data/raw/` and re-ingest. The
 [CUAD dataset](https://zenodo.org/records/4595826) is free and ships with expert
@@ -468,7 +493,7 @@ interface renders from Python via Streamlit.
 | Interface | Streamlit |
 | Testing | pytest · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
-| Packaging | make · Docker *(Phase 6)* |
+| Packaging | make · Docker |
 
 Every tool is free and open source; all three models run locally. Total project
 cost: zero.
@@ -505,6 +530,7 @@ scripts/       ingest.py
 ui/            streamlit_app.py, review_page.py
 tests/
 docs/          architecture.svg
+Dockerfile, docker-compose.yml                 the same app in containers
 data/access.yaml                               who may see which document
 data/users.yaml                                demo users and what each may see
 data/samples/  six synthetic documents (four public, two restricted)

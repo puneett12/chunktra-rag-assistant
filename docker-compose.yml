@@ -1,0 +1,52 @@
+# docker compose up        the page on http://localhost:8501, the API on :8001
+#
+# Ollama runs outside, on the computer itself, where it can use the graphics chip.
+
+x-app: &app
+  image: chunktra
+  pull_policy: never        # built here, not downloaded
+  env_file:
+    - path: .env            # your settings, if you have any
+      required: false
+  environment:
+    # inside a container, "localhost" is the container. This is the computer
+    LLM_BASE_URL: http://host.docker.internal:11434
+  extra_hosts:
+    - host.docker.internal:host-gateway       # Linux needs this line; Mac does not
+  volumes:
+    - ./data:/app/data      # documents, index, logs and approved drafts stay on the computer
+    # Reviews in progress need file locks that both containers obey, and a folder
+    # shared with a Mac does not pass locks on. A volume does
+    - reviews:/app/data/reviews
+    - models:/models        # the two search models, downloaded once
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *app
+    build: .                # the page below uses the same image
+    pull_policy: build
+    # 127.0.0.1: only this computer can connect. The user picker is not a login
+    ports: ["127.0.0.1:8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+
+  ui:
+    <<: *app
+    depends_on: [api]
+    command: ["streamlit", "run", "ui/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    ports: ["127.0.0.1:8501:8501"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+
+volumes:
+  models:
+  reviews:

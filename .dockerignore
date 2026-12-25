@@ -1,0 +1,10 @@
+# Nothing goes into the image unless it is named here, so documents, logs,
+# .env and git history cannot slip in.
+*
+!app
+!ui
+!scripts
+!requirements.txt
+**/__pycache__
+**/*.pyc
+**/.DS_Store
