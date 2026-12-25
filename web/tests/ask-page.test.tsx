@@ -2,6 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AskPage } from "@/components/ask-page";
+import { SessionProvider } from "@/components/session";
+import { SiteHeader } from "@/components/site-header";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 const USERS = [
   { id: "hr", name: "HR manager", sees: ["public", "hr"] },
@@ -28,7 +32,7 @@ beforeEach(() => {
     const user = new Headers(init.headers).get("X-User");
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (url === "/api/users") return json({ users: USERS });
-    if (url === "/api/documents") return json({ documents: user === "hr" ? [1, 2, 3] : [1, 2] });
+    if (url === "/api/documents") return json({ documents: Array.from({ length: user === "hr" ? 3 : 2 }, (_, i) => ({ id: `d${i}`, title: `d ${i}` })) });
     asked.push({ user, question: JSON.parse(String(init.body)).question, signal: init.signal! });
     const r = await reply;
     return typeof r.body === "string" ? new Response(r.body, { status: r.status }) : json(r.body, r.status);
@@ -36,7 +40,12 @@ beforeEach(() => {
 });
 
 async function open() {
-  render(<AskPage />);
+  render(
+    <SessionProvider>
+      <SiteHeader />
+      <AskPage />
+    </SessionProvider>,
+  );
   await screen.findByText(/2 documents are open to Guest/);
   return userEvent.setup();
 }

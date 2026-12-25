@@ -1,3 +1,5 @@
+import type { FactValue, Step } from "@/lib/api";
+
 /** Turning answers and passages into what the page shows. Plain text in, plain data out. */
 
 export type Piece = { kind: "text"; text: string } | { kind: "cite"; n: number; claim: string };
@@ -66,10 +68,8 @@ export function closestSentence(paras: string[], claim: string): string | null {
 const UPPER = new Set(["abc", "msa", "hr", "saas", "llc", "inc", "sla", "q1", "q2", "q3", "q4"]);
 const SMALL = new Set(["of", "the", "and", "to", "for", "in", "on"]);
 
-/** "abc company msa amendment 2" -> "ABC Company MSA Amendment 2". Mixed case is left alone. */
-export const niceTitle = (title: string) =>
+const words = (title: string) =>
   title
-    .replace(/_/g, " ")
     .split(/\s+/)
     .map((w, i) => {
       if (w === "saas") return "SaaS";
@@ -77,3 +77,71 @@ export const niceTitle = (title: string) =>
       return i > 0 && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1);
     })
     .join(" ");
+
+// The real contracts are named after their stock exchange filing:
+// "NlsPharmaceuticsLtd 20200228 F 1 EX 10.14 12029046 EX 10.14 Development Agreement"
+const FILING = /^(.+?) (\d{8}) .* ((?:[A-Z][a-z]+ )+Agreement\S*)$/;
+const OLD_FILING = /^(.+?) (\d\d) (\d\d) (\d{4}) EX \S+(?: AGREE)?\s+(.+)$/;
+const company = (s: string) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/,(?=\S)/, ", ");
+const calm = (s: string) =>
+  s === s.toUpperCase() ? s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : s;
+
+/** A file name as a person would write it. Names it does not recognise keep their words. */
+export function niceTitle(title: string): string {
+  const t = title.replace(/_/g, " ").trim();
+  const now = t.match(FILING);
+  if (now) return `${company(now[1])}: ${now[3]}`;
+  const old = t.match(OLD_FILING);
+  if (old) return `${company(old[1])}: ${calm(old[5].replace(/\s+/g, " "))}`;
+  return words(t);
+}
+
+const MONTHS = "January February March April May June July August September October November December".split(" ");
+
+/** "2027-02-14" -> "14 February 2027". By hand: Date would shift it in some time zones. */
+export function longDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return MONTHS[m - 1] ? `${d} ${MONTHS[m - 1]} ${y}` : iso;
+}
+
+/** When a contract was filed, if its name says so. */
+export function filed(title: string): string | null {
+  const now = title.match(/ (\d{4})(\d\d)(\d\d) /);
+  if (now) return longDate(`${now[1]}-${now[2]}-${now[3]}`);
+  const old = title.match(/ (\d\d) (\d\d) (\d{4}) EX /);
+  return old ? longDate(`${old[3]}-${old[1]}-${old[2]}`) : null;
+}
+
+/** The facts a renewal review looks for, in the order to show them. */
+export const FACT_LABELS: Record<string, string> = {
+  start_date: "Start date",
+  term_end: "Term ends",
+  initial_term: "First term",
+  auto_renews: "Renews automatically",
+  renewal_term: "Each renewal lasts",
+  notice: "Notice to stop renewal",
+  price_cap: "Price increase limit",
+};
+
+export function factValue(value: FactValue): string {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return `${value}%`;
+  if (typeof value === "string") return longDate(value);
+  return `${value.n} ${value.unit}${value.n === 1 ? "" : "s"}`;
+}
+
+/** One step of the agent in a sentence. */
+export function stepText(step: Step, titleOf: (id: string) => string): string {
+  const args = typeof step.args === "object" && step.args ? step.args : {};
+  const arg = (k: string) => (args[k] ? String(args[k]) : "");
+  const where = arg("document_id") ? ` in ${titleOf(arg("document_id"))}` : "";
+  const did =
+    step.tool === "search_documents"
+      ? `Searched for “${arg("query")}”${where}`
+      : step.tool === "read_section"
+        ? `Read section ${arg("section")}${where}`
+        : step.tool === "list_documents"
+          ? `Looked for documents named “${arg("name_contains")}”`
+          : step.tool.replace(/_/g, " ");
+  return step.by === "checklist" ? `${did} (backup checklist)` : did;
+}

@@ -10,6 +10,7 @@
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
   --font-heading: "Newsreader Variable", Georgia, serif;
   --color-highlight: var(--highlight);
+  --color-warning: var(--warning);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -49,6 +50,7 @@
   --input: #e3e0d8;
   --ring: #1d4738;
   --highlight: #d9e8dd;
+  --warning: #8a5a00;
   --radius: 0.75rem;
   --card-foreground: #1b1a17;
   --popover-foreground: #1b1a17;
@@ -72,6 +74,7 @@
   --input: #3a3933;
   --ring: #9cc9b1;
   --highlight: #2c4a3b;
+  --warning: #e0b45c;
   --card-foreground: #eceae3;
   --popover-foreground: #eceae3;
   --primary-foreground: #131311;

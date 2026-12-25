@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closestSentence, niceTitle, paragraphs, parseAnswer, place } from "@/lib/text";
+import { closestSentence, factValue, filed, longDate, niceTitle, paragraphs, parseAnswer, place, stepText } from "@/lib/text";
 
 const cites = (a: string, n = 5) => parseAnswer(a, n).filter((p) => p.kind === "cite");
 const shown = (a: string, n = 5) => parseAnswer(a, n).map((p) => (p.kind === "text" ? p.text : `<${p.n}>`)).join("");
@@ -49,4 +49,30 @@ it("names the section only when there is one", () => {
 it("tidies file-name titles", () => {
   expect(niceTitle("abc company msa amendment 2")).toBe("ABC Company MSA Amendment 2");
   expect(niceTitle("halcyon cloud saas terms")).toBe("Halcyon Cloud SaaS Terms");
+});
+
+it("reads filing names as company, contract and date", () => {
+  const now = "NlsPharmaceuticsLtd 20200228 F 1 EX 10.14 12029046 EX 10.14 Development Agreement";
+  expect([niceTitle(now), filed(now)]).toEqual(["Nls Pharmaceutics Ltd: Development Agreement", "28 February 2020"]);
+  const old = "NETGEAR,INC 04 21 2003 EX 10.16  AMENDMENT #2 TO THE DISTRIBUTION AGREEMENT";
+  expect([niceTitle(old), filed(old)]).toEqual(["NETGEAR, INC: Amendment #2 To The Distribution Agreement", "21 April 2003"]);
+  expect(filed("abc company msa amendment 2")).toBeNull();
+});
+
+it("writes dates and values as a person would", () => {
+  expect(longDate("2027-01-01")).toBe("1 January 2027");
+  expect(["2027-02-14", { n: 1, unit: "year" }, { n: 90, unit: "day" }, true, 4].map((v) => factValue(v as never))).toEqual([
+    "14 February 2027",
+    "1 year",
+    "90 days",
+    "Yes",
+    "4%",
+  ]);
+});
+
+it("says which steps were the checklist's", () => {
+  const args = { query: "end date", document_id: "a" };
+  const titleOf = (id: string) => id.toUpperCase();
+  expect(stepText({ by: "agent", tool: "search_documents", args }, titleOf)).toBe("Searched for “end date” in A");
+  expect(stepText({ by: "checklist", tool: "search_documents", args }, titleOf)).toMatch(/checklist/);
 });

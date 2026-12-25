@@ -310,7 +310,7 @@ Phases 1 to 6 of 7 complete.
   - [x] Docker: the page and the API with one command
 - [ ] **Phase 7**: Website, demo, write-up
   - [x] Website: ask a question, with the exact clause beside the answer
-  - [ ] Website: renewal review and documents
+  - [x] Website: renewal review and documents
   - [ ] Public demo
   - [ ] Write-up
 

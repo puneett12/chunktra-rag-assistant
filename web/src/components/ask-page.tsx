@@ -4,9 +4,9 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Evidence } from "@/components/evidence";
 import { QuestionBox } from "@/components/question-box";
-import { SiteHeader } from "@/components/site-header";
+import { useSession } from "@/components/session";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type Answer, ApiError, ask, getDocuments, getUsers, type Source, type User } from "@/lib/api";
+import { type Answer, ApiError, ask, type Source, told } from "@/lib/api";
 import { niceTitle, parseAnswer, place } from "@/lib/text";
 import { cn } from "@/lib/utils";
 
@@ -23,49 +23,26 @@ type State =
   | { step: "answered"; question: string; result: Answer }
   | { step: "failed"; question: string; message: string; sources: Source[] };
 
-const told = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
-
 export function AskPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [documents, setDocuments] = useState<number | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [text, setText] = useState("");
+  const { user, picked } = useSession();
+  const [prefill] = useState(picked ? `In the ${niceTitle(picked.title)}, ` : "");
+  const [text, setText] = useState(prefill);
+  const [asker, setAsker] = useState(user?.id);
+  if (user?.id !== asker) {
+    setAsker(user?.id);
+    // A typed question may stay for the next person to ask, but not one we began
+    // with a document's name: they may not be allowed to know it exists.
+    if (prefill) setText("");
+  }
+  return <Asking key={user?.id} text={text} setText={setText} />;
+}
+
+function Asking({ text, setText }: { text: string; setText: (t: string) => void }) {
+  const { user, documents, problem } = useSession();
+  const userId = user?.id;
   const [state, setState] = useState<State>({ step: "idle" });
   const running = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    getUsers().then(
-      (all) => {
-        setUsers(all);
-        setUserId((all.find((u) => u.id === "guest") ?? all[0]).id);
-      },
-      (e) => setProblem(told(e)),
-    );
-    return () => running.current?.abort();
-  }, []);
-
-  useEffect(() => {
-    if (!userId) return;
-    const stop = new AbortController();
-    getDocuments(userId, stop.signal).then(
-      (docs) => {
-        if (stop.signal.aborted) return;
-        setDocuments(docs.length);
-        setProblem(null);
-      },
-      (e) => !stop.signal.aborted && setProblem(told(e)),
-    );
-    return () => stop.abort();
-  }, [userId]);
-
-  const switchUser = (id: string) => {
-    // the last person's answer must not stay on screen for the next one
-    running.current?.abort();
-    setState({ step: "idle" });
-    setDocuments(null);
-    setUserId(id);
-  };
+  useEffect(() => () => running.current?.abort(), []);
 
   const submit = useCallback(
     async (question: string) => {
@@ -90,78 +67,74 @@ export function AskPage() {
     [userId],
   );
 
-  const user = users.find((u) => u.id === userId) ?? null;
   const idle = state.step === "idle";
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <SiteHeader users={users} user={user} onUser={switchUser} />
-      <main className={cn("mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 pb-20", idle && "justify-center")}>
-        {idle && (
-          <motion.h1
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mx-auto mb-10 max-w-3xl text-center font-heading text-5xl leading-[1.08] tracking-tight text-balance sm:text-6xl"
-          >
-            Ask your contracts
-          </motion.h1>
-        )}
-        <div className={cn("w-full", idle ? "mx-auto max-w-2xl" : "max-w-3xl pt-4")}>
-          <QuestionBox
-            value={text}
-            busy={state.step === "asking" || !userId}
-            onChange={setText}
-            onAsk={() => submit(text.trim())}
-          />
-        </div>
-        {problem && (
-          <p role="alert" className="mx-auto mt-6 max-w-2xl text-center text-sm text-destructive">
-            {problem}
-          </p>
-        )}
-        {idle && (
-          <div className="mx-auto mt-8 w-full max-w-2xl">
-            <ul className="divide-y border-y">
-              {EXAMPLES.map((q) => (
-                <li key={q}>
-                  <button
-                    type="button"
-                    disabled={!userId}
-                    className="w-full px-1 py-3.5 text-left text-[0.95rem] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline"
-                    onClick={() => {
-                      setText(q);
-                      submit(q);
-                    }}
-                  >
-                    {q}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {user && documents !== null && (
-              <p className="mt-5 text-center text-sm text-muted-foreground">
-                {documents} documents are open to {user.name}. The last two questions need more access than a guest has.
-              </p>
-            )}
-          </div>
-        )}
-        <div aria-live="polite">
-          {state.step === "asking" && <Waiting documents={documents} />}
-          {state.step === "failed" && (
-            <Result
-              key={`failed ${state.question}`}
-              sources={state.sources}
-              note={state.sources.length ? "These passages were found before it stopped." : undefined}
-            >
-              <p role="alert" className="font-heading text-2xl leading-snug">
-                {state.message}
-              </p>
-            </Result>
+    <main className={cn("mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 pb-20", idle && "justify-center")}>
+      {idle && (
+        <motion.h1
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mx-auto mb-10 max-w-3xl text-center font-heading text-5xl leading-[1.08] tracking-tight text-balance sm:text-6xl"
+        >
+          Ask your contracts
+        </motion.h1>
+      )}
+      <div className={cn("w-full", idle ? "mx-auto max-w-2xl" : "max-w-3xl pt-4")}>
+        <QuestionBox
+          value={text}
+          busy={state.step === "asking" || !userId}
+          onChange={setText}
+          onAsk={() => submit(text.trim())}
+        />
+      </div>
+      {problem && (
+        <p role="alert" className="mx-auto mt-6 max-w-2xl text-center text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+      {idle && (
+        <div className="mx-auto mt-8 w-full max-w-2xl">
+          <ul className="divide-y border-y">
+            {EXAMPLES.map((q) => (
+              <li key={q}>
+                <button
+                  type="button"
+                  disabled={!userId}
+                  className="w-full px-1 py-3.5 text-left text-[0.95rem] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline"
+                  onClick={() => {
+                    setText(q);
+                    submit(q);
+                  }}
+                >
+                  {q}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {user && documents && (
+            <p className="mt-5 text-center text-sm text-muted-foreground">
+              {documents.length} documents are open to {user.name}. The last two questions need more access than a guest has.
+            </p>
           )}
-          {state.step === "answered" && <Answered key={state.question} result={state.result} />}
         </div>
-      </main>
-    </div>
+      )}
+      <div aria-live="polite">
+        {state.step === "asking" && <Waiting documents={documents?.length ?? null} />}
+        {state.step === "failed" && (
+          <Result
+            key={`failed ${state.question}`}
+            sources={state.sources}
+            note={state.sources.length ? "These passages were found before it stopped." : undefined}
+          >
+            <p role="alert" className="font-heading text-2xl leading-snug">
+              {state.message}
+            </p>
+          </Result>
+        )}
+        {state.step === "answered" && <Answered key={state.question} result={state.result} />}
+      </div>
+    </main>
   );
 }
 

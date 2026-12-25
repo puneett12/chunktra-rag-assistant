@@ -3,6 +3,8 @@ import "@fontsource-variable/instrument-sans";
 import "@fontsource-variable/newsreader/opsz.css";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { SessionProvider } from "@/components/session";
+import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Chunktra",
@@ -14,7 +16,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // the theme is set before the first paint, so the server's markup differs on purpose
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-dvh antialiased">
-        <Providers>{children}</Providers>
+        <Providers>
+          <SessionProvider>
+            <div className="flex min-h-dvh flex-col">
+              <SiteHeader />
+              {children}
+            </div>
+          </SessionProvider>
+        </Providers>
       </body>
     </html>
   );
