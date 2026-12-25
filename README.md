@@ -527,7 +527,6 @@ permissions. Then ordinary Python takes over:
 
 See `app/agent/review.py` and `app/agent/facts.py`.
 
-The [wiki](../../wiki) has more background, and
 [docs/architecture.svg](docs/architecture.svg) shows how the parts fit together.
 
 ---
