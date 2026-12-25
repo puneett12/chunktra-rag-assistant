@@ -109,6 +109,52 @@ def _load_vectors() -> dict:
     return _vector_cache
 
 
+def _visible_rows(index: dict, allowed_tags: list[str]):
+    """Positions in the index of every chunk carrying one of these tags."""
+    import numpy as np
+
+    visible = np.zeros(len(index["ids"]), dtype=bool)
+    for tag in set(allowed_tags):
+        visible |= index["by_tag"].get(f"{TAG_PREFIX}{tag}", False)
+    return np.flatnonzero(visible)
+
+
+def visible_documents(*, allowed_tags: list[str]) -> dict[str, str]:
+    """doc_id -> title of every document the user may see, by id."""
+    index = _load_vectors()
+    metas = [index["metas"][i] for i in _visible_rows(index, allowed_tags)]
+    return dict(sorted((m["doc_id"], m["title"]) for m in metas))
+
+
+def _visible_chunks(doc_id: str, allowed_tags: list[str]) -> list[tuple[str, str, dict]]:
+    """(chunk_id, text, meta) of one document's visible chunks, in reading order."""
+    index = _load_vectors()
+    return sorted(((index["ids"][i], index["texts"][i], index["metas"][i])
+                   for i in _visible_rows(index, allowed_tags)
+                   if index["metas"][i]["doc_id"] == doc_id), key=lambda c: c[0])
+
+
+def document_text(doc_id: str, *, allowed_tags: list[str]) -> str:
+    """One document put back together, or "" if the user may not see it.
+
+    Each chunk repeats the end of the one before; the repeat is dropped.
+    """
+    text = ""
+    for _, chunk, _ in _visible_chunks(doc_id, allowed_tags):
+        limit = min(len(text), len(chunk), settings.chunk_overlap + 60)
+        repeat = next((n for n in range(limit, 0, -1) if text.endswith(chunk[:n])), 0)
+        text += chunk[repeat:] if repeat else ("\n\n" if text else "") + chunk
+    return text
+
+
+def source_path(doc_id: str, *, allowed_tags: list[str]) -> str:
+    """Where a visible document came from. KeyError if the user may not see it."""
+    chunks = _visible_chunks(doc_id, allowed_tags)
+    if not chunks:
+        raise KeyError(doc_id)
+    return chunks[0][2]["source_path"]
+
+
 def vector_search(vector: list[float], k: int, *, allowed_tags: list[str]
                   ) -> list[dict[str, Any]]:
     """The k most similar chunks the user may see, by exact comparison.
@@ -126,10 +172,7 @@ def vector_search(vector: list[float], k: int, *, allowed_tags: list[str]
     if not allowed_tags:
         return []
     index = _load_vectors()
-    visible = np.zeros(len(index["ids"]), dtype=bool)
-    for tag in set(allowed_tags):
-        visible |= index["by_tag"].get(f"{TAG_PREFIX}{tag}", False)
-    rows = np.flatnonzero(visible)
+    rows = _visible_rows(index, allowed_tags)
     if not len(rows):
         return []
     # vectors are normalised: dot product = cosine similarity

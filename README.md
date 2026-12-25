@@ -263,6 +263,10 @@ Phases 1 to 4 of 7 complete.
   - [x] Leak check in the evaluation report
   - [x] Audit log: who asked what, and which documents they were shown
 - [ ] **Phase 5**: Autonomous agent with approval gates
+  - [x] Read-only tools (list, search, read a section), locked to the user's permissions
+  - [ ] The renewal review agent, stopping for approval
+  - [ ] Interface page and API access
+  - [ ] Evaluation: facts and dates found
 - [ ] **Phase 6**: Error handling, caching, CI
 - [ ] **Phase 7**: Deployment, demo, write-up
 
@@ -421,6 +425,7 @@ app/
   ingestion/   parse.py, chunk.py, access.py   document → labelled chunks
   retrieval/   embed.py, store.py, search.py   hybrid search + rerank
   generation/  llm.py, answer.py               grounded prompting
+  agent/       tools.py                        what the agent can do, read-only
   main.py, users.py                            FastAPI endpoints, demo users
 eval/          run_eval.py                     the evaluation harness
                questions.yaml                  hand-written set
