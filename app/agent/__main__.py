@@ -15,6 +15,7 @@ from app.agent.facts import FACTS
 from app.agent.review import ReviewError, decide, open_review, start
 from app.config import settings
 from app.generation.llm import LLMUnavailable
+from app.retrieval.store import IndexMissing
 from app.users import UnknownUser, find_user, load_users
 
 MARK = {"problem": "[!!]", "check": "[ ?]", "ok": "[ok]", "missing": "[--]"}
@@ -91,7 +92,7 @@ def main() -> int:
         print("\nSaved: " + (", ".join(str(settings.outbox_path / n) for n in done["saved"])
                              or "nothing") + "\nNothing was sent.")
         return 0
-    except (ReviewError, LLMUnavailable, UnknownUser) as e:
+    except (ReviewError, LLMUnavailable, IndexMissing, UnknownUser) as e:
         print(f"Stopped: {e}", file=sys.stderr)
         return 1
 

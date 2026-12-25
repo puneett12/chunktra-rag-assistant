@@ -59,7 +59,8 @@ def test_reset_forgets_the_old_chunks(col, monkeypatch):
 
     monkeypatch.setattr(store, "_client", lambda: Client())
     store.reset_collection()
-    assert store.vector_search(unit([1, 0]), 5, allowed_tags=["public"]) == []
+    with pytest.raises(store.IndexMissing):
+        store.vector_search(unit([1, 0]), 5, allowed_tags=["public"])
 
 
 def test_the_index_is_read_once(col, monkeypatch):
@@ -72,7 +73,8 @@ def test_the_index_is_read_once(col, monkeypatch):
     assert len(reads) == 1
 
 
-def test_empty_index_and_unknown_tag_find_nothing(col):
-    assert store.vector_search(unit([1, 0]), 5, allowed_tags=["public"]) == []
+def test_an_empty_index_is_an_error_but_an_unknown_tag_finds_nothing(col):
+    with pytest.raises(store.IndexMissing):
+        store.vector_search(unit([1, 0]), 5, allowed_tags=["public"])
     store.add_chunks([_chunk(0)], [unit([1, 0])])
     assert store.vector_search(unit([1, 0]), 5, allowed_tags=["nobody"]) == []

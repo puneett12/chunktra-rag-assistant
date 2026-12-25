@@ -40,6 +40,14 @@ def _visible(access_tags: str, allowed: set[str]) -> bool:
     return bool(set(access_tags.split(",")) & allowed)
 
 
+NO_INDEX = "No documents are indexed yet. Run: make ingest"
+NO_KEYWORDS = "The keyword index is missing. Run: make ingest"
+
+
+class IndexMissing(RuntimeError):
+    """There is nothing to search. Not the same as finding nothing."""
+
+
 # --------------------------------------------------------------- vector store
 def _client():
     import chromadb
@@ -99,6 +107,8 @@ def _load_vectors() -> dict:
     if _vector_cache is None:
         got = collection().get(include=["embeddings", "documents", "metadatas"])
         metas = got["metadatas"]
+        if not metas:       # not kept, so a running app notices the first ingest
+            raise IndexMissing(NO_INDEX)
         tags = {key for m in metas for key in m if key.startswith(TAG_PREFIX)}
         _vector_cache = {
             "ids": got["ids"], "texts": got["documents"], "metas": metas,
@@ -273,8 +283,10 @@ def bm25_search(query: str, k: int, doc_ids: list[str] | None = None, *,
     the whole corpus, restricted chunks included: it shifts scores slightly
     but can never return restricted text.)
     """
-    if not allowed_tags or _load_bm25() is None:
+    if not allowed_tags:
         return []
+    if _load_bm25() is None:
+        raise IndexMissing(NO_KEYWORDS)
 
     scores = _bm25_cache["index"].get_scores(query.lower().split())
     meta = _bm25_cache["meta"]
@@ -306,4 +318,5 @@ def stats() -> dict[str, Any]:
         n = collection().count()
     except Exception:
         n = 0
-    return {"chunks_indexed": n, "index_dir": str(settings.index_path)}
+    return {"chunks_indexed": n, "keyword_index": (settings.index_path / BM25_FILE).exists(),
+            "index_dir": str(settings.index_path)}

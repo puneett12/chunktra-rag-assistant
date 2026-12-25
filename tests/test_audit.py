@@ -52,7 +52,7 @@ def test_refusals_are_logged_as_unanswered(audit_file):
 def test_interface_logs_the_chosen_user(monkeypatch, audit_file):
     from streamlit.testing.v1 import AppTest
 
-    monkeypatch.setattr(store, "stats", lambda: {})
+    monkeypatch.setattr(store, "stats", lambda: {"chunks_indexed": 5, "keyword_index": True})
     monkeypatch.setattr(llm, "health", lambda: {"ok": True})
     monkeypatch.setattr(answer_mod, "answer_question", lambda q, **k: RESULT)
     ui = Path(__file__).resolve().parent.parent / "ui" / "streamlit_app.py"

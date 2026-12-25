@@ -8,12 +8,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app import audit
+from app import audit, errors
+from app import health as app_health
 from app.agent import review
 from app.config import settings
 from app.generation.answer import answer_question
-from app.generation.llm import health as llm_health
-from app.retrieval import store
+from app.retrieval.store import IndexMissing
 from app.retrieval.search import search
 from app.users import UnknownUser, User, find_user, load_users
 
@@ -39,6 +39,16 @@ def current_user(x_user: Annotated[str | None, Header()] = None) -> User:
         raise HTTPException(status_code=401, detail="Unknown user") from None
 
 
+@app.exception_handler(IndexMissing)
+def index_missing(_: Request, exc: IndexMissing):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
+
+
+@app.exception_handler(Exception)
+def unexpected(_: Request, exc: Exception):
+    return JSONResponse({"detail": errors.report(exc)}, status_code=500)
+
+
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
@@ -56,8 +66,9 @@ class SearchRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    """Is the index built, and can we reach the model?"""
-    return {"index": store.stats(), "llm": llm_health()}
+    """Ready to answer? If not (503), `problems` says what to do about it."""
+    result = app_health.check()
+    return JSONResponse(result, status_code=200 if result["ready"] else 503)
 
 
 @app.post("/search")
@@ -71,10 +82,15 @@ def search_endpoint(req: SearchRequest, user: CurrentUser):
 
 @app.post("/ask")
 def ask_endpoint(req: AskRequest, user: CurrentUser):
-    """Full pipeline: retrieve, rerank, generate a cited answer."""
+    """Full pipeline: retrieve, rerank, generate a cited answer.
+
+    If the LLM fails this is a 503, with the passages that were found.
+    """
     result = answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
                              allowed_tags=list(user.tags))
     audit.record_answer(user.id, req.question, result)
+    if result.get("error"):
+        return JSONResponse({"detail": result["error"], **result}, status_code=503)
     return result
 
 

@@ -100,7 +100,7 @@ def test_picker_starts_as_guest_and_switches_user(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     seen = []
-    monkeypatch.setattr(store, "stats", lambda: {})
+    monkeypatch.setattr(store, "stats", lambda: {"chunks_indexed": 5, "keyword_index": True})
     monkeypatch.setattr(llm, "health", lambda: {"ok": True})
     monkeypatch.setattr(answer_mod, "answer_question", lambda q, **k: seen.append(k["allowed_tags"])
                         or {"answer": "x", "sources": [], "grounded": True})

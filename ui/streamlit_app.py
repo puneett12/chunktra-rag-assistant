@@ -12,13 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st  # noqa: E402
 
-from app import audit  # noqa: E402
+from app import audit, health  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.generation.answer import answer_question  # noqa: E402
-from app.generation.llm import health as llm_health  # noqa: E402
-from app.retrieval import store  # noqa: E402
 from app.users import GUEST, load_users  # noqa: E402
 from ui import review_page  # noqa: E402
+from ui.guard import guard  # noqa: E402
 
 st.set_page_config(page_title="Chunktra", page_icon="📄", layout="wide")
 st.title("Chunktra")
@@ -35,11 +34,13 @@ with st.sidebar:
     page = st.radio("Page", ["Ask a question", "Renewal review"])
     st.divider()
     st.subheader("System")
-    st.json(store.stats())
-    h = llm_health()
-    (st.success if h.get("ok") else st.error)(
-        f"LLM: {'connected' if h.get('ok') else h.get('error', 'unavailable')}"
-    )
+    with guard():
+        system = health.check()
+    st.caption(f"{system['index'].get('chunks_indexed', 0):,} passages indexed")
+    if system["ready"]:
+        st.success("Ready")
+    for problem in system["problems"]:
+        st.error(problem)
     if page == "Ask a question":
         st.divider()
         top_k = st.slider("Sources in context (k)", 1, 10, 5)
@@ -49,7 +50,8 @@ with st.sidebar:
         )
 
 if page == "Renewal review":
-    review_page.show(user)
+    with guard():
+        review_page.show(user)
     st.stop()
 
 st.caption("Ask a question about your documents. Every answer cites its source.")
@@ -60,7 +62,7 @@ question = st.text_input(
 )
 
 if question:
-    with st.spinner("Retrieving and generating..."):
+    with guard(), st.spinner("Retrieving and generating..."):
         result = answer_question(question, top_k=top_k, use_rerank=use_rerank,
                                  allowed_tags=list(user.tags))
         audit.record_answer(user.id, question, result)

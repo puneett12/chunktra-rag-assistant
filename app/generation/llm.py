@@ -42,6 +42,8 @@ def chat(messages: list[dict], *, tools: list[dict] | None = None, schema: dict 
     try:
         resp = httpx.post(url, json=payload, timeout=timeout)
         resp.raise_for_status()
+        message = resp.json()["message"]
+        return {**message, "content": message.get("content") or ""}
     except httpx.ConnectError as exc:
         raise LLMUnavailable(
             "Could not reach Ollama at "
@@ -50,17 +52,26 @@ def chat(messages: list[dict], *, tools: list[dict] | None = None, schema: dict 
     except httpx.TimeoutException as exc:
         raise LLMUnavailable(f"The model took longer than {timeout:.0f} seconds.") from exc
     except httpx.HTTPStatusError as exc:
-        raise LLMUnavailable(
-            f"Ollama returned {exc.response.status_code}. "
-            f"Have you pulled the model?  ollama pull {settings.llm_model}"
-        ) from exc
-    return resp.json()["message"]
+        code = exc.response.status_code
+        raise LLMUnavailable(_NOT_PULLED if code == 404 else
+                             f"Ollama had a problem (error {code}). Try again.") from exc
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise LLMUnavailable("Ollama sent a reply that could not be read. Try again.") from exc
+
+
+_NOT_PULLED = f"The model is not downloaded. Run: ollama pull {settings.llm_model}"
 
 
 def health() -> dict:
+    """Can Ollama be reached, and does it have the model we use?"""
     try:
         resp = httpx.get(f"{settings.llm_base_url.rstrip('/')}/api/tags", timeout=5)
-        models = [m["name"] for m in resp.json().get("models", [])]
-        return {"ok": True, "configured_model": settings.llm_model, "available": models}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+        resp.raise_for_status()
+        models = [m["name"] for m in resp.json()["models"]]
+    except Exception:
+        return {"ok": False, "error": f"Could not reach Ollama at {settings.llm_base_url}. "
+                                      "Is it running? Try: ollama serve"}
+    wanted = settings.llm_model
+    ok = wanted in models or f"{wanted}:latest" in models
+    return {"ok": ok, "configured_model": wanted, "available": models,
+            **({} if ok else {"error": _NOT_PULLED})}

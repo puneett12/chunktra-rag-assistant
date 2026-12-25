@@ -89,6 +89,8 @@ def answer_question(
     prompt = USER_TEMPLATE.format(context=_format_context(hits), question=question)
     try:
         text = complete(SYSTEM, prompt)
+        if not text:        # a blank answer must not pass for a real one
+            raise LLMUnavailable("The LLM sent an empty reply. Try again.")
     except LLMUnavailable as exc:
         return {
             "question": question,

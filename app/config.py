@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     users_file: str = "data/users.yaml"
     # Who asked what, and which documents they were shown. Ignored by git.
     audit_file: str = "data/audit/audit.jsonl"
+    # details of unexpected errors. Can quote document text; ignored by git
+    error_file: str = "data/logs/errors.log"
     # Everyday wording -> contract terms. Read once, at the first search.
     glossary_file: str = "data/glossary.yaml"
 
@@ -74,6 +76,10 @@ class Settings(BaseSettings):
     @property
     def audit_path(self) -> Path:
         return ROOT / self.audit_file
+
+    @property
+    def error_path(self) -> Path:
+        return ROOT / self.error_file
 
     # The renewal agent: policy limits, reviews waiting for approval, and what
     # was approved. The last two are ignored by git.

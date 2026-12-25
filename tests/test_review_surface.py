@@ -57,6 +57,14 @@ def test_a_background_review_runs_then_waits(held):
     assert r["status"] == "waiting" and len(r["facts"]) == 7
 
 
+def test_a_surprise_in_a_background_review_is_written_down(world, monkeypatch, error_file):  # noqa: F811
+    world()
+    monkeypatch.setattr(R.llm, "chat", lambda *a, **k: 1 / 0)
+    error = _finished(GUEST, R.launch(GUEST, DOC, TODAY))["error"]
+    assert error.split()[-1].strip(".") in error_file.read_text()
+    assert "ZeroDivisionError" in error_file.read_text() and "ZeroDivision" not in error
+
+
 def test_only_one_review_runs_at_a_time(held, audit_file):
     R.launch(GUEST, DOC, TODAY)
     before = audit_file.read_text()
@@ -193,7 +201,7 @@ def test_the_api_rejects_incomplete_decisions(world, decisions):  # noqa: F811
 def page(world, monkeypatch):  # noqa: F811
     from streamlit.testing.v1 import AppTest
 
-    monkeypatch.setattr(store, "stats", lambda: {})
+    monkeypatch.setattr(store, "stats", lambda: {"chunks_indexed": 5, "keyword_index": True})
     monkeypatch.setattr(llm, "health", lambda: {"ok": True})
     ui = Path(__file__).resolve().parent.parent / "ui" / "streamlit_app.py"
     at = AppTest.from_file(str(ui), default_timeout=20).run()

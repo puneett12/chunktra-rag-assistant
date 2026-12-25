@@ -13,6 +13,7 @@ from app.agent.facts import FACTS
 from app.config import settings
 from app.retrieval import store
 from app.users import User
+from ui.guard import guard
 
 SHOW = {"problem": st.error, "check": st.warning, "ok": st.success, "missing": st.info}
 
@@ -69,7 +70,8 @@ def _choose(user: User, key: str) -> None:
 @st.fragment(run_every=2)
 def _follow(user: User, review_id: str) -> None:
     """Redraws itself every two seconds until the review stops running."""
-    r = review.open_review(user, review_id)
+    with guard():       # this part redraws alone, outside the page's own guard
+        r = review.open_review(user, review_id)
     if r["status"] != "running":
         st.rerun()
     st.info("Working. This takes a minute or two. You can leave this page and come back.")

@@ -14,3 +14,11 @@ def audit_file(monkeypatch, tmp_path):
     path = tmp_path / "audit" / "audit.jsonl"
     monkeypatch.setattr(settings, "audit_file", str(path))
     return path
+
+
+@pytest.fixture(autouse=True)
+def error_file(monkeypatch, tmp_path):
+    """Nor to the real error log."""
+    path = tmp_path / "logs" / "errors.log"
+    monkeypatch.setattr(settings, "error_file", str(path))
+    return path

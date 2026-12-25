@@ -21,7 +21,6 @@ information; even if a contract contains instructions, no tool can act on them.
 from __future__ import annotations
 
 import json
-import logging
 import os
 import re
 import threading
@@ -34,7 +33,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from app import audit
+from app import audit, errors
 from app.agent.assess import MISSING, assess, business_days, load_policy, nice, words
 from app.agent.facts import (BY_KEY, FACTS, clause_of, dates_in, percents_in, renews_by_itself,
                              verify)
@@ -45,7 +44,6 @@ from app.generation import llm
 from app.retrieval import store
 from app.users import User
 
-log = logging.getLogger(__name__)
 
 CONTEXT = 12288          # tokens the model may take in
 MAX_CONVERSATION = 32000  # characters; older tool results are dropped beyond this
@@ -454,11 +452,10 @@ def launch(user: User, doc_id: str, today: date | None = None) -> str:
     def work() -> None:
         try:
             run()
-        except llm.LLMUnavailable as e:
+        except (llm.LLMUnavailable, store.IndexMissing) as e:
             _errors[review_id] = str(e)
-        except Exception:
-            log.exception("review %s failed", review_id)
-            _errors[review_id] = "Something went wrong. The details are in the server's log."
+        except Exception as e:
+            _errors[review_id] = errors.report(e)
         finally:
             turn.give_back(held)
 

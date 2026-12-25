@@ -305,7 +305,7 @@ Phases 1 to 5 of 7 complete.
   - [x] Evaluation: on 8 unseen contracts, 80% of facts correct and 3.6% wrong
 - [ ] **Phase 6**: Hardening
   - [x] Tests run on GitHub for every push, on Python 3.11 and 3.13
-  - [ ] Error handling: clear messages and a health check
+  - [x] Error handling: clear messages and a health check
   - [ ] Caching of repeated questions
   - [ ] Docker
 - [ ] **Phase 7**: Deployment, demo, write-up
@@ -398,6 +398,17 @@ Add `-H 'X-User: hr'` to ask as a demo user from `data/users.yaml` (`guest`,
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
 
+`GET /health` says whether the app is ready, and if not, what to do about it:
+
+| Answer | Meaning |
+|---|---|
+| 200 | Ready |
+| 503 | Not ready: `problems` lists the fixes, such as "Run: make ingest" |
+
+`/ask` also gives a 503 when the LLM fails, with the passages it had found. An
+unexpected error is a 500 with a reference number. Its details go to
+`data/logs/errors.log` on the server, never to the caller.
+
 ---
 
 ## Limitations
@@ -412,6 +423,8 @@ answer looks wrong, because most bad answers are bad retrieval.
 - The audit log (`data/audit/audit.jsonl`, ignored by git) records document
   names, never passages or answers. Questions can still be sensitive, it is a
   plain file that its owner can edit, and it grows until someone rotates it.
+- The error log (`data/logs/errors.log`, ignored by git) can quote document text,
+  so treat it like the documents themselves.
 - Vector search compares the question with every chunk, from a copy of the
   vectors in memory. That is about 0.5 ms for 7,606 chunks, but it grows with
   the corpus. A running API or interface must be restarted after `make ingest`.
