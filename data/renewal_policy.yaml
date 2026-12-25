@@ -1,0 +1,17 @@
+# The limits the renewal agent checks a contract against, and where each one
+# comes from. Python reads these numbers; the LLM is never asked to judge them.
+# Taken from Meridian Industries' Procurement Policy 2026 (synthetic sample).
+
+max_price_increase_percent: 3        # 4.2: more needs written CFO approval
+min_notice_days: 60                  # 4.3
+max_notice_days: 180                 # 4.3
+review_days_before_renewal: 120      # 5.1
+send_notice_business_days_early: 5   # 5.3
+
+sources:
+  max_price_increase_percent: "Procurement Policy 2026, 4.2"
+  min_notice_days: "Procurement Policy 2026, 4.3"
+  max_notice_days: "Procurement Policy 2026, 4.3"
+  review_days_before_renewal: "Procurement Policy 2026, 5.1"
+  send_notice_business_days_early: "Procurement Policy 2026, 5.3"
+  missed_notice: "Procurement Policy 2026, 5.4"

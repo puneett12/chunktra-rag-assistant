@@ -12,3 +12,5 @@ data/processed/*
 !data/processed/.gitkeep
 eval/results/
 data/audit/
+data/reviews/
+data/outbox/

@@ -75,6 +75,25 @@ class Settings(BaseSettings):
     def audit_path(self) -> Path:
         return ROOT / self.audit_file
 
+    # The renewal agent: policy limits, reviews waiting for approval, and what
+    # was approved. The last two are ignored by git.
+    renewal_policy_file: str = "data/renewal_policy.yaml"
+    reviews_dir: str = "data/reviews"
+    outbox_dir: str = "data/outbox"
+    agent_max_steps: int = 10
+
+    @property
+    def renewal_policy_path(self) -> Path:
+        return ROOT / self.renewal_policy_file
+
+    @property
+    def reviews_path(self) -> Path:
+        return ROOT / self.reviews_dir
+
+    @property
+    def outbox_path(self) -> Path:
+        return ROOT / self.outbox_dir
+
     @property
     def glossary_path(self) -> Path:
         return ROOT / self.glossary_file

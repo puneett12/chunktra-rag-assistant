@@ -264,7 +264,7 @@ Phases 1 to 4 of 7 complete.
   - [x] Audit log: who asked what, and which documents they were shown
 - [ ] **Phase 5**: Autonomous agent with approval gates
   - [x] Read-only tools (list, search, read a section), locked to the user's permissions
-  - [ ] The renewal review agent, stopping for approval
+  - [x] The renewal review agent, stopping for approval
   - [ ] Interface page and API access
   - [ ] Evaluation: facts and dates found
 - [ ] **Phase 6**: Error handling, caching, CI
@@ -296,6 +296,7 @@ agreement?"*
 | `make api` | FastAPI at `localhost:8001` (docs at `/docs`) |
 | `make ui` | Streamlit interface |
 | `make eval` | Measure retrieval accuracy |
+| `make review DOC=<document id>` | Review a contract for renewal, then approve or reject the drafts (add `AS=board` to act as another user) |
 | `make leaks` | Check that restricted documents never reach the wrong user |
 | `make report` | Run every evaluation and save the results |
 | `make test` | Unit tests |
@@ -425,7 +426,8 @@ app/
   ingestion/   parse.py, chunk.py, access.py   document → labelled chunks
   retrieval/   embed.py, store.py, search.py   hybrid search + rerank
   generation/  llm.py, answer.py               grounded prompting
-  agent/       tools.py                        what the agent can do, read-only
+  agent/       tools.py, review.py             read-only tools; the loop and its approval stop
+               facts.py, assess.py, progress.py  evidence checks; dates and policy; saved reviews
   main.py, users.py                            FastAPI endpoints, demo users
 eval/          run_eval.py                     the evaluation harness
                questions.yaml                  hand-written set
