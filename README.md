@@ -355,13 +355,12 @@ Phases 1 to 6 of 7 complete.
   - [x] Error handling: clear messages and a health check
   - [x] Caching of repeated questions, kept apart by permissions
   - [x] Docker: the page and the API with one command
-- [ ] **Phase 7**: Website, demo, write-up
+- [ ] **Phase 7**: Website, write-up
   - [x] Website: ask a question, with the exact clause beside the answer
   - [x] Website: renewal review and documents
   - [x] Website: log in and sign up, with optional Google sign-in
   - [x] Website: settings (Plans and Billing are samples)
   - [x] Website: admins upload documents and choose who can see them
-  - [ ] Public demo
   - [ ] Write-up
 
 ---
