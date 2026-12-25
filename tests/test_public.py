@@ -20,7 +20,8 @@ PW = "correct horse battery"
 @pytest.fixture(autouse=True)
 def public_settings(monkeypatch, accounts_file):
     for name, value in {"require_login": True, "invite_only": True, "questions_per_day": 3,
-                        "reviews_per_day": 1, "site_url": URL, "google_client_id": "",
+                        "reviews_per_day": 1, "site_questions_per_day": 100,
+                        "site_reviews_per_day": 100, "sign_ups_per_day": 100, "site_url": URL, "google_client_id": "",
                         "google_client_secret": SecretStr("")}.items():
         monkeypatch.setattr(settings, name, value)
     accounts._tries.clear()
@@ -220,8 +221,9 @@ def test_oversized_questions_are_refused(browser, body):
 
 # --- the server ---------------------------------------------------------------
 
-@pytest.mark.parametrize("change", [{"require_login": False}, {"invite_only": False},
-                                    {"questions_per_day": 0}, {"reviews_per_day": 0}])
+@pytest.mark.parametrize("change", [
+    {"require_login": False}, {"questions_per_day": 0}, {"reviews_per_day": 0},
+    {"site_questions_per_day": 0}, {"site_reviews_per_day": 0}, {"sign_ups_per_day": 0}])
 def test_it_refuses_to_start_without_its_protections(site, monkeypatch, change):
     for name, value in change.items():
         monkeypatch.setattr(settings, name, value)
@@ -354,3 +356,73 @@ def test_limits_in_the_env_file_win_over_the_usual_ones(script):
     ours = Settings(_env_file=None, questions_per_day=7, reviews_per_day=0)
     script.set_limits(ours)
     assert (ours.questions_per_day, ours.reviews_per_day) == (7, 5)
+    assert all(getattr(ours, name) > 0 for name in public.LIMITS)
+
+
+# --- open to anyone -----------------------------------------------------------
+
+@pytest.fixture
+def open_site(monkeypatch, browser):
+    monkeypatch.setattr(settings, "invite_only", False)
+    return browser
+
+
+def test_without_invites_anyone_signs_up_as_a_guest(open_site):
+    b = open_site()
+    assert b.get("/api/auth/me").json()["invite"] is False
+    r = sign_up(b, "")
+    assert r.status_code == 201 and r.json()["user"]["sees"] == ["public"]
+
+
+def test_more_accounts_do_not_give_more_questions(open_site, monkeypatch):
+    monkeypatch.setattr(settings, "site_questions_per_day", 2)
+    monkeypatch.setattr(settings, "site_reviews_per_day", 1)
+    monkeypatch.setattr(review, "launch", lambda *a: "r1")
+    people = [open_site() for _ in range(3)]
+    for i, b in enumerate(people):
+        sign_up(b, "", f"p{i}@example.com")
+    assert [ask(b).status_code for b in people] == [200, 200, 429]
+    assert "This site" in ask(people[2]).json()["detail"]
+    assert [b.post("/api/reviews", json={"document_id": "x"}).status_code for b in people] == [202, 429, 429]
+
+
+def test_a_person_who_has_run_out_uses_nothing_of_the_site(open_site, monkeypatch):
+    monkeypatch.setattr(settings, "site_questions_per_day", 4)
+    greedy, other = open_site(), open_site()
+    sign_up(greedy, ""), sign_up(other, "", "o@example.com")
+    assert [ask(greedy).status_code for _ in range(8)] == [200] * 3 + [429] * 5
+    assert ask(other).status_code == 200
+
+
+def test_strangers_cannot_lock_an_admin_out_nor_admins_strangers(open_site, monkeypatch):
+    monkeypatch.setattr(settings, "site_questions_per_day", 1)
+    boss, other = open_site(), open_site()
+    sign_up(boss, "", "boss@example.com"), sign_up(other, "")
+    accounts.set_role("boss@example.com", "admin")
+    assert ask(boss).status_code == 200                                    # not counted in the site's
+    assert [ask(other).status_code for _ in range(2)] == [200, 429]
+    assert [ask(boss).status_code for _ in range(3)] == [200, 200, 429]    # but in their own
+
+
+def test_a_failed_question_is_given_back_to_the_site(monkeypatch):
+    for _ in range(3):
+        with pytest.raises(ValueError):
+            with limits.counted("a", "question", 5, 1):
+                raise ValueError
+    assert not limits._used
+
+
+def test_new_accounts_run_out_but_failed_ones_do_not_count(open_site, monkeypatch):
+    monkeypatch.setattr(settings, "sign_ups_per_day", 2)
+    tries = [sign_up(open_site(), "", e).status_code for e in
+             ("a@example.com", "a@example.com", "bad", "b@example.com", "c@example.com")]
+    assert tries == [201, 409, 422, 201, 429]
+    r = open_site().post("/api/auth/login", json={"email": "a@example.com", "password": PW})
+    assert r.status_code == 200         # people who have an account still get in
+
+
+def test_no_code_is_made_where_none_is_needed(script, monkeypatch, capsys):
+    monkeypatch.setattr(settings, "invite_only", False)
+    monkeypatch.setattr(script.os, "environ", {})
+    assert script.main(["invite"]) == 1
+    assert "INVITE_ONLY" in capsys.readouterr().err

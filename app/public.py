@@ -27,8 +27,12 @@ UPLOAD = "/api/documents"       # has its own limit, and reads nothing before ch
 HIDDEN = {"/api/docs", "/api/redoc", "/api/openapi.json"}
 
 
+LIMITS = ("questions_per_day", "reviews_per_day", "site_questions_per_day",
+          "site_reviews_per_day", "sign_ups_per_day")
+
+
 class NotSafe(RuntimeError):
-    """The settings would let strangers in."""
+    """The settings would let strangers in, or let them use up the computer."""
 
 
 class Site(StaticFiles):
@@ -99,11 +103,12 @@ class Guard:
 
 
 def build(site: Path) -> Guard:
-    """The app to serve. Refuses settings that would let anybody in."""
-    if not (settings.require_login and settings.invite_only):
-        raise NotSafe("The public version needs REQUIRE_LOGIN=true and INVITE_ONLY=true.")
-    if not (settings.questions_per_day > 0 and settings.reviews_per_day > 0):
-        raise NotSafe("The public version needs QUESTIONS_PER_DAY and REVIEWS_PER_DAY above 0.")
+    """The app to serve. Refuses to go without login or limits."""
+    if not settings.require_login:
+        raise NotSafe("The public version needs REQUIRE_LOGIN=true.")
+    for name in LIMITS:
+        if getattr(settings, name) <= 0:
+            raise NotSafe(f"The public version needs {name.upper()} above 0.")
     if not (site / "index.html").is_file():
         raise NotSafe("The website is not built yet. Run: make public-setup")
     from app.main import app as api

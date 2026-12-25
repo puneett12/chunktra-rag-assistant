@@ -9,7 +9,7 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, 
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app import accounts, audit, google
+from app import accounts, audit, google, limits
 from app.config import settings
 from app.users import GUEST, User
 
@@ -146,7 +146,8 @@ def router(roles: dict[str, User]) -> APIRouter:
 
     @r.post("/signup", dependencies=on, status_code=201)
     def sign_up(req: SignUp, response: Response, ticket: Ticket = None):
-        account = accounts.sign_up(req.name, req.email, req.password, req.invite)
+        with limits.counted("", "sign-up", 0, settings.sign_ups_per_day):
+            account = accounts.sign_up(req.name, req.email, req.password, req.invite)
         _welcome(response, account, ticket)
         return {"user": shown(account)}
 

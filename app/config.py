@@ -64,12 +64,16 @@ class Settings(BaseSettings):
     # "Continue with Google" appears when both are set. See README, "Login"
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
-    # For a version other people can reach (scripts/public.py). Sign-up needs a
-    # code from: python -m app.accounts invite
+    # For a version other people can reach (scripts/public.py). With invite_only,
+    # sign-up needs a code from: python -m app.accounts invite
     invite_only: bool = False
     # for each person, in any 24 hours; 0 means no limit
     questions_per_day: int = 0
     reviews_per_day: int = 0
+    # for everybody together. Admins are not held to these two, nor counted in them
+    site_questions_per_day: int = 0
+    site_reviews_per_day: int = 0
+    sign_ups_per_day: int = 0
 
     edgar_user_agent: str = "example@example.com"
 

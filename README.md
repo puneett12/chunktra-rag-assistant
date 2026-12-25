@@ -8,8 +8,9 @@ don't cover this."
 
 Runs entirely on a laptop. No API keys, no per-query cost.
 
-**Live: [chunktra.taild61c19.ts.net](https://chunktra.taild61c19.ts.net)**. Sign-up
-needs an invite code. It runs on my own computer, so it is only up while that is on.
+**Live: [chunktra.taild61c19.ts.net](https://chunktra.taild61c19.ts.net)**. Anyone can
+sign up and ask about 99 public contracts and a few made-up samples. It runs on my
+own laptop, so if it does not open, the laptop is asleep.
 
 - **Answers with proof.** Every answer links to the passage it came from.
 - **Permissions inside the search.** People only get answers from documents they
@@ -383,6 +384,7 @@ All 7 phases complete.
   - [x] Website: log in and sign up, with optional Google sign-in
   - [x] Website: settings (Plans and Billing are samples)
   - [x] Website: admins upload documents and choose who can see them
+  - [x] Live site: open sign-up, with daily limits for each person and the whole site
   - [x] Write-up
 
 ---
@@ -482,7 +484,7 @@ paid plans and takes no payments.
 Open the website at the address in `SITE_URL` (`http://localhost:3000`): changes
 sent from any other address are refused.
 
-### Inviting other people
+### Letting other people in
 
 `make web` is for development. To let others use Chunktra, there is a separate
 version with its own data in `data/public/`: the synthetic samples and the CUAD
@@ -502,15 +504,20 @@ an `https` address. Start it with that address, or logging in is refused:
 make public URL=https://your-address.ts.net
 ```
 
-- **Sign-up needs a code.** `make public-invite` prints one. It works for one
-  person, for 14 days. New accounts are guests; `make public-access EMAIL= ROLE=`
-  gives more.
-- **Everyone has a daily limit:** 50 questions and 5 renewal reviews. Change them
-  with `QUESTIONS_PER_DAY` and `REVIEWS_PER_DAY` in `.env`.
-- **It refuses to start** without login, invites and limits.
+- **Anyone can sign up,** and new accounts are guests, who see public documents
+  only. `make public-access EMAIL= ROLE=` gives somebody more.
+- **To invite people instead,** put `INVITE_ONLY=true` in `.env` and restart.
+  Sign-up then needs a code from `make public-invite`, good for one person, for
+  14 days.
+- **Daily limits:** 50 questions and 5 renewal reviews for each person, and 200
+  questions, 10 reviews and 20 new accounts for the whole site, because one person
+  can make many accounts. Admins are not held to the site's. `.env.example` lists
+  the settings.
+- **It refuses to start** without login and all of these limits.
 - The API's manual is hidden, `/health` says only whether it is ready, and large
   requests are refused before they are read.
-- It works while this computer is on and awake.
+- **It is up only while this computer is awake.** On a Mac, `make public` stops it
+  from falling asleep by itself, but closing the lid takes the site offline.
 
 ### With Docker instead
 
@@ -617,7 +624,8 @@ With login on, requests need the session cookie from `POST /auth/login` instead.
 | `GET /health` | Says whether the app is ready |
 
 The full list, with every field, is at `localhost:8001/docs`. One review runs at a
-time, because a laptop runs one LLM; a second request gets a 409.
+time, because a laptop runs one LLM; a second request gets a 409. Past a daily
+limit, on the live site, the answer is a 429.
 
 `POST /search` runs retrieval with no LLM. It's the first thing to check when an
 answer looks wrong, because most bad answers are bad retrieval.
@@ -658,7 +666,8 @@ unexpected error is a 500 with a reference number. Its details go to
   who somebody is before giving them more access. For the same reason there is
   no "forgot password" email: an admin resets it.
 - The live site runs on one laptop, so it goes offline when that sleeps. Its daily
-  limits start again when it is restarted.
+  limits start again when it is restarted, and one person with many accounts could
+  use up the site's questions for the day.
 - Google sign-in has been tested with simulated replies, not a real account.
 - The audit log (`data/audit/audit.jsonl`, ignored by git) records questions,
   document names, and the email address of anyone whose access is changed, never
@@ -704,7 +713,7 @@ for the website, which is built as plain files, so Python stays the only server.
 | Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
 | Simpler interface | Streamlit |
-| Testing | pytest (521 tests) · Vitest (78 tests) · custom evaluation harness |
+| Testing | pytest (530 tests) · Vitest (78 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 
@@ -746,7 +755,7 @@ eval/          run_eval.py                         the evaluation harness
                agent_eval.py                       the renewal agent, against renewal_answers*.yaml
                report.sh                           every evaluation, one command
 scripts/       ingest.py
-               public.py                           the version other people can be invited to
+               public.py                           the version other people can use
 web/           src/app, src/components, src/lib    the website; asks the API for everything
                tests/
 ui/            streamlit_app.py, review_page.py    the simpler page

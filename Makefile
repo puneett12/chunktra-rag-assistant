@@ -38,7 +38,7 @@ access:
 accounts:
 	.venv/bin/python -m app.accounts list
 
-# A version other people can be invited to, with its own data: see scripts/public.py
+# A version other people can use, with its own data: see scripts/public.py
 public-setup:
 	.venv/bin/python scripts/public.py setup
 

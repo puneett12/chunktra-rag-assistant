@@ -31,8 +31,9 @@ def accounts_file(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "accounts_file", str(path))
     monkeypatch.setattr(settings, "require_login", False)
     monkeypatch.setattr(settings, "invite_only", False)
-    monkeypatch.setattr(settings, "questions_per_day", 0)
-    monkeypatch.setattr(settings, "reviews_per_day", 0)
+    for name in ("questions_per_day", "reviews_per_day", "site_questions_per_day",
+                 "site_reviews_per_day", "sign_ups_per_day"):
+        monkeypatch.setattr(settings, name, 0)
     return path
 
 

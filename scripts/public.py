@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The version of Chunktra that other people can be invited to.
+"""The version of Chunktra that other people can use.
 
     make public-setup                       copy the documents, index them, build the website
     make public                             start it on this computer: http://localhost:8080
     make public URL=https://my-mac.ts.net   start it for a public address
-    make public-invite                      print a sign-up code, good for one person
+    make public-invite                      print a sign-up code, for INVITE_ONLY=true
     make public-access EMAIL= ROLE=         change what somebody may see
     make public-accounts                    list the accounts
 
@@ -27,7 +27,7 @@ HOME = "data/public"
 PORT = 8080
 # These win over .env, so the public version never touches your own data
 FIXED = {
-    "REQUIRE_LOGIN": "true", "INVITE_ONLY": "true",
+    "REQUIRE_LOGIN": "true",
     "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "",
     "RAW_DIR": f"{HOME}/raw", "INDEX_DIR": f"{HOME}/index",
     "ACCOUNTS_FILE": f"{HOME}/accounts/accounts.db", "AUDIT_FILE": f"{HOME}/audit/audit.jsonl",
@@ -35,7 +35,8 @@ FIXED = {
     "REVIEWS_DIR": f"{HOME}/reviews", "OUTBOX_DIR": f"{HOME}/outbox",
 }
 # used where .env sets no limit
-LIMITS = {"questions_per_day": 50, "reviews_per_day": 5}
+LIMITS = {"questions_per_day": 50, "reviews_per_day": 5, "site_questions_per_day": 200,
+          "site_reviews_per_day": 10, "sign_ups_per_day": 20}
 
 
 def documents(raw: Path, samples: Path) -> list[Path]:
@@ -104,6 +105,11 @@ def main(argv: list[str]) -> int:
         return run(argv[1] if len(argv) == 2 else "")
     if argv[:1] and argv[0] in ("invite", "access", "list"):
         from app import accounts
+        from app.config import settings
+        if argv[0] == "invite" and not settings.invite_only:
+            print("Anyone can sign up, so no code is needed. To need one, put INVITE_ONLY=true "
+                  "in .env and restart.", file=sys.stderr)
+            return 1
         return accounts.main(argv)
     print(__doc__, file=sys.stderr)
     return 2

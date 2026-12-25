@@ -67,6 +67,14 @@ def limit_reached(_: Request, exc: limits.LimitReached):
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def counted(user: User, what: str):
+    """Within this person's limit and the site's. Strangers must not lock an admin out."""
+    account = accounts.find(user.id) if settings.require_login else None
+    is_admin = account is not None and account.role == auth.ADMIN
+    return limits.counted(user.id, what, getattr(settings, f"{what}s_per_day"),
+                          0 if is_admin else getattr(settings, f"site_{what}s_per_day"))
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=2000)
     top_k: int | None = Field(None, ge=1, le=100)
@@ -133,7 +141,7 @@ def my_usage(user: CurrentUser):
 @app.post("/search")
 def search_endpoint(req: SearchRequest, user: CurrentUser):
     """Retrieval only -- no LLM. The first thing to check when an answer is wrong."""
-    with limits.counted(user.id, "question", settings.questions_per_day):
+    with counted(user, "question"):
         hits = search(req.query, top_k=req.top_k, use_rerank=req.use_rerank,
                       allowed_tags=list(user.tags))
     audit.record(user.id, "search", req.query, [h["meta"]["source_path"] for h in hits])
@@ -146,7 +154,7 @@ def ask_endpoint(req: AskRequest, user: CurrentUser):
 
     If the LLM fails this is a 503, with the passages that were found.
     """
-    with limits.counted(user.id, "question", settings.questions_per_day):
+    with counted(user, "question"):
         result = answer_question(req.question, top_k=req.top_k, use_rerank=req.use_rerank,
                                  allowed_tags=list(user.tags))
     audit.record_answer(user.id, req.question, result)
@@ -181,7 +189,7 @@ def review_error(_: Request, exc: review.ReviewError):
 @app.post("/reviews", status_code=202)
 def start_review(req: ReviewRequest, user: CurrentUser):
     """Start reviewing one contract. Only one review runs at a time."""
-    with limits.counted(user.id, "review", settings.reviews_per_day):
+    with counted(user, "review"):
         return {"review_id": review.launch(user, req.document_id), "status": "running"}
 
 
