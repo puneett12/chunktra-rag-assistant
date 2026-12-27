@@ -1,0 +1,41 @@
+# The public site on a server of its own, with https. See "On a server" in the README.
+#
+#   docker compose -f docker-compose.site.yml up -d --build
+#
+# .env needs DOMAIN and the settings of an online LLM (LLM_API, LLM_BASE_URL,
+# LLM_MODEL, LLM_API_KEY).
+
+services:
+  site:
+    build: .
+    image: chunktra
+    pull_policy: build
+    command: ["python", "scripts/public.py", "run", "https://${DOMAIN:?put DOMAIN=your.address in .env}"]
+    env_file: .env
+    environment:
+      PUBLIC_HOST: 0.0.0.0          # inside the container; only caddy below can reach it
+      FORWARDED_ALLOW_IPS: "*"      # caddy says who is asking
+    volumes:
+      - ./data:/app/data
+      - ./web/out:/app/web/out:ro
+      - models:/models
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/api/health')"]
+      interval: 60s
+      timeout: 15s
+      start_period: 120s
+
+  caddy:
+    image: caddy:2
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN}", "--to", "site:8080"]
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]        # the https certificate, renewed by itself
+    depends_on: [site]
+    restart: unless-stopped
+
+volumes:
+  models:
+  caddy:

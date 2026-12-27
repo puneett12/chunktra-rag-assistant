@@ -7,6 +7,8 @@
     make public-invite                      print a sign-up code, for INVITE_ONLY=true
     make public-access EMAIL= ROLE=         change what somebody may see
     make public-accounts                    list the accounts
+    make public-pack                        put the documents, index and website in one
+                                            file, to run the site on another computer
 
 Everything it uses is in data/public/: its own documents, index, accounts, logs
 and reviews. The documents are the synthetic samples and the public CUAD
@@ -20,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,6 +69,20 @@ def setup() -> int:
     return 0
 
 
+def pack() -> int:
+    """Only what the site shows. Never accounts, logs, reviews or .env."""
+    parts = [f"{HOME}/raw", f"{HOME}/index", "web/out"]
+    if missing := [p for p in parts if not (ROOT / p).is_dir()]:
+        print(f"Missing: {', '.join(missing)}. Run: make public-setup", file=sys.stderr)
+        return 1
+    target = ROOT / HOME / "site.tgz"
+    with tarfile.open(target, "w:gz") as tar:
+        for part in parts:
+            tar.add(ROOT / part, arcname=part)
+    print(f"{HOME}/site.tgz ({target.stat().st_size / 1e6:.0f} MB)")
+    return 0
+
+
 def set_limits(settings) -> None:
     for name, value in LIMITS.items():
         if not getattr(settings, name):
@@ -91,7 +108,9 @@ def run(url: str) -> int:
     if shutil.which("caffeinate"):      # a Mac that falls asleep takes the site with it
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     print(f"Open {os.environ['SITE_URL']}")
-    uvicorn.run(app, host="127.0.0.1", port=PORT, server_header=False, limit_concurrency=100)
+    # this computer only, unless it is in a container behind another server
+    host = os.environ.get("PUBLIC_HOST", "127.0.0.1")
+    uvicorn.run(app, host=host, port=PORT, server_header=False, limit_concurrency=100)
     return 0
 
 
@@ -101,6 +120,8 @@ def main(argv: list[str]) -> int:
     os.environ.update(FIXED)
     if argv == ["setup"]:
         return setup()
+    if argv == ["pack"]:
+        return pack()
     if argv[:1] == ["run"] and len(argv) <= 2:
         return run(argv[1] if len(argv) == 2 else "")
     if argv[:1] and argv[0] in ("invite", "access", "list"):

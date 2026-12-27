@@ -5,7 +5,7 @@ import type { Preferences } from "@/lib/preferences";
 export type User = { id: string; name: string; sees: string[]; email?: string; admin?: boolean; has_password?: boolean };
 export type Person = { id: string; name: string; email: string; role: string; has_password: boolean };
 export type UsageDay = { day: string; questions: number; reviews: number };
-export type Me = { login: boolean; google: boolean; invite?: boolean; user: User | null };
+export type Me = { login: boolean; google: boolean; invite?: boolean; online_ai?: boolean; user: User | null };
 export type Doc = { id: string; title: string };
 export type Source = {
   n: number;

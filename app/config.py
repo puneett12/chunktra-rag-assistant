@@ -1,6 +1,7 @@
 """Single source of truth for configuration. Everything is overridable via .env."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +15,10 @@ class Settings(BaseSettings):
     # LLM
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:7b-instruct"
+    # "openai": an online service with that kind of API. Questions and the passages
+    # found for them are then sent to it
+    llm_api: Literal["ollama", "openai"] = "ollama"
+    llm_api_key: SecretStr = SecretStr("")
 
     # Models
     embed_model: str = "BAAI/bge-small-en-v1.5"

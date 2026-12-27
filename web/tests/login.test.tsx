@@ -213,3 +213,15 @@ it("leaves the code out where sign-up is open", async () => {
   await screen.findByLabelText("Name");
   expect(screen.queryByLabelText("Invite code")).toBeNull();
 });
+
+it("says where questions go when an online AI writes the answers", async () => {
+  me = { ...me, online_ai: true } as typeof me;
+  open("/signup");
+  expect(await screen.findByText(/sent to an online AI service/)).toBeInTheDocument();
+});
+
+it("says nothing of the kind when the AI runs on the same computer", async () => {
+  open("/signup");
+  await screen.findByLabelText("Name");
+  expect(screen.queryByText(/online AI service/)).toBeNull();
+});

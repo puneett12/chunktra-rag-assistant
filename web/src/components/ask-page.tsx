@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Evidence } from "@/components/evidence";
+import { OnlineAiNote } from "@/components/online-ai-note";
 import { QuestionBox } from "@/components/question-box";
 import { useSession } from "@/components/session";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -118,6 +119,7 @@ function Asking({ text, setText }: { text: string; setText: (t: string) => void 
               {documents.length} documents are open to {user.name}. The last two questions need more access than a guest has.
             </p>
           )}
+          <OnlineAiNote />
         </div>
       )}
       <div aria-live="polite">

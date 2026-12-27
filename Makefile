@@ -1,5 +1,5 @@
 .PHONY: install ingest api ui web eval leaks review agent-eval report access accounts \
-	public-setup public public-invite public-access public-accounts test clean
+	public-setup public public-invite public-access public-accounts public-pack test clean
 
 install:
 	python3 -m venv .venv
@@ -53,6 +53,9 @@ public-access:
 
 public-accounts:
 	@.venv/bin/python scripts/public.py list
+
+public-pack:
+	.venv/bin/python scripts/public.py pack
 
 report:
 	bash eval/report.sh

@@ -9,6 +9,8 @@ type Session = {
   google: boolean;
   /** Does signing up take an invite code? */
   invite: boolean;
+  /** Do questions leave the server, to an online AI service? */
+  onlineAi: boolean;
   signedIn: (user: User) => void;
   /** The same person, with a new name. */
   updateUser: (user: User) => void;
@@ -39,6 +41,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [login, setLogin] = useState<boolean | null>(null);
   const [google, setGoogle] = useState(false);
   const [invite, setInvite] = useState(false);
+  const [onlineAi, setOnlineAi] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<Doc[] | null>(null);
@@ -75,6 +78,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         }
         setGoogle(me.google);
         setInvite(me.invite ?? false);
+        setOnlineAi(me.online_ai ?? false);
         setLogin(me.login);
       })
       .catch((e) => setProblem(told(e)));
@@ -129,8 +133,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const user = users.find((u) => u.id === userId) ?? null;
   const value = useMemo(
-    () => ({ login, google, invite, signedIn: enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked, pick }),
-    [login, google, invite, enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked],
+    () => ({ login, google, invite, onlineAi, signedIn: enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked, pick }),
+    [login, google, invite, onlineAi, enter, updateUser, signOut, users, user, documents, addDocument, problem, switchUser, picked],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

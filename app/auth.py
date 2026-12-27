@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from app import accounts, audit, google, limits
 from app.config import settings
+from app.generation import llm
 from app.users import GUEST, User
 
 SESSION = "chunktra_session"
@@ -140,8 +141,8 @@ def router(roles: dict[str, User]) -> APIRouter:
     def me(ticket: Ticket = None):
         """Is login on, is Google set up, and who is this?"""
         if not settings.require_login:
-            return {"login": False, "google": False, "invite": False, "user": None}
-        return {"login": True, "google": google.enabled(), "invite": settings.invite_only,
+            return {"login": False, "google": False, "invite": False, "online_ai": llm.online(), "user": None}
+        return {"login": True, "google": google.enabled(), "invite": settings.invite_only, "online_ai": llm.online(),
                 "user": shown(accounts.find_session(ticket))}
 
     @r.post("/signup", dependencies=on, status_code=201)

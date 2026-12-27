@@ -6,7 +6,7 @@ Ask a question about your own documents. Get an answer with the exact clause
 quoted and a pointer to the page it came from — or an honest "the documents
 don't cover this."
 
-Runs entirely on a laptop. No API keys, no per-query cost.
+Runs entirely on a laptop. No API keys, no per-query cost. An online LLM is optional.
 
 **Live: [chunktra.taild61c19.ts.net](https://chunktra.taild61c19.ts.net)**. Anyone can
 sign up and ask about 99 public contracts and a few made-up samples. It runs on my
@@ -519,6 +519,45 @@ make public URL=https://your-address.ts.net
 - **It is up only while this computer is awake.** On a Mac, `make public` stops it
   from falling asleep by itself, but closing the lid takes the site offline.
 
+### On a server
+
+`docker-compose.site.yml` runs that same site on a small server that stays on: about
+4 GB of memory, ARM or Intel, and no Ollama. An online LLM writes the answers there,
+so **each question, and the passages found for it, is sent to that service**. The
+site tells its visitors so. Search, permissions and logins stay on the server.
+
+1. On your own computer, make one file of the documents, the index and the website.
+   It holds no accounts, logs or keys:
+
+   ```bash
+   make public-setup
+   make public-pack
+   ```
+
+2. On the server, clone this repository, and in its folder unpack that file with
+   `tar xzf site.tgz`. The container runs as user 1000, which must own `data/`:
+   `sudo chown -R 1000 data`.
+3. Point a domain at the server, open ports 80 and 443, and put this in `.env`. Any
+   service with an OpenAI-style API works; this is Cloudflare Workers AI:
+
+   ```
+   DOMAIN=your.address
+   LLM_API=openai
+   LLM_BASE_URL=https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1
+   LLM_MODEL=@cf/zai-org/glm-4.7-flash
+   LLM_API_KEY=your-token
+   ```
+
+4. Start it. Caddy gets the `https` certificate by itself:
+
+   ```bash
+   docker compose -f docker-compose.site.yml up -d --build
+   ```
+
+So far this has run on a Mac only, without Caddy, and with a local model standing in
+for the online one. A different model answers differently: run the evaluation with it
+before trusting it.
+
 ### With Docker instead
 
 Needs Docker and Ollama, but no Python. Ollama stays outside the container,
@@ -707,13 +746,13 @@ for the website, which is built as plain files, so Python stays the only server.
 | Vector store | ChromaDB |
 | Keyword search | rank-bm25 |
 | Reranking | `bge-reranker-base` cross-encoder |
-| Generation | Ollama — `qwen2.5:7b-instruct` |
+| Generation | Ollama — `qwen2.5:7b-instruct`, or an online LLM |
 | Agent | LangGraph · LangChain tools |
 | Demo users, access rules, audit log | YAML and JSON Lines files |
 | Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
 | Simpler interface | Streamlit |
-| Testing | pytest (530 tests) · Vitest (78 tests) · custom evaluation harness |
+| Testing | pytest (561 tests) · Vitest (80 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 

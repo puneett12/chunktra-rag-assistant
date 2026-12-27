@@ -163,7 +163,8 @@ def extract_facts(passages: list[dict], keys: list[str]) -> dict[str, dict]:
                       {"role": "user", "content": f"Questions:\n{questions}\n\nPassages:\n\n{text}"}],
                      schema=schema, context=CONTEXT, timeout=240)
     try:
-        answers = json.loads(reply["content"])["answers"]
+        answers = [a for a in json.loads(reply["content"])["answers"]
+                   if all(isinstance(a[k], str) for k in ("key", "quote", "answer"))]
     except (json.JSONDecodeError, KeyError, TypeError):
         return {}      # cut off or malformed: nothing proved
     found: dict[str, dict] = {}

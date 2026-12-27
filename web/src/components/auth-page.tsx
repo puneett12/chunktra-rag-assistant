@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AuthPanel } from "@/components/auth-panel";
+import { OnlineAiNote } from "@/components/online-ai-note";
 import { Logo } from "@/components/logo";
 import { useSession } from "@/components/session";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -101,6 +102,7 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
             New accounts see public documents. An admin can give you more access.
           </p>
         )}
+        {signup && <OnlineAiNote />}
         <p className="mt-6 text-center text-sm text-muted-foreground">
           {words.other}{" "}
           <Link href={words.href} className="text-foreground underline underline-offset-4 outline-none hover:text-primary focus-visible:text-primary">
