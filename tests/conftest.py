@@ -1,9 +1,14 @@
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Whatever .env says, no test may use the owner's online LLM: these win over .env
+os.environ.update(LLM_API="ollama", LLM_API_KEY="", LLM_BASE_URL="http://localhost:11434",
+                  LLM_MODEL="qwen2.5:7b-instruct")
 
 from app.config import settings  # noqa: E402
 

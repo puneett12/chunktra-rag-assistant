@@ -752,7 +752,7 @@ for the website, which is built as plain files, so Python stays the only server.
 | Accounts and sessions | SQLite |
 | Website | Next.js · TypeScript · Tailwind CSS · shadcn/ui · Motion |
 | Simpler interface | Streamlit |
-| Testing | pytest (561 tests) · Vitest (80 tests) · custom evaluation harness |
+| Testing | pytest (562 tests) · Vitest (80 tests) · custom evaluation harness |
 | CI | GitHub Actions: tests only; the evaluations need the local LLM |
 | Packaging | make · Docker |
 
